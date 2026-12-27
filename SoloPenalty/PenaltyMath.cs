@@ -35,7 +35,7 @@ public static class PenaltyMath
             list.Add(("enemyDamageFactor", solo ? cfg.EnemyDamageMultiplier : 1.0));
             list.Add(("enemyHealthFactor", solo ? cfg.EnemyHealthMultiplier : 1.0));
             if (cfg.IncludeBosses)
-                list.Add(("bossHealthFactor", solo ? cfg.BossHealthMultiplier : 1.0));
+                list.Add(("bossHealthFactor", BossHealthMultiplier(playerCount, cfg, solo)));
         }
 
         list.Add((BossDamageSetting, BossDamageMultiplier(playerCount, cfg, solo)));
@@ -67,6 +67,19 @@ public static class PenaltyMath
         if (playerCount >= 2 && cfg.GroupBossDamageEnabled)
             return GroupBossDamageMultiplier(playerCount, cfg.GroupBossDamageStep, cfg.GroupBossDamageCap);
 
+        return 1.0;
+    }
+
+    /// <summary>
+    /// Solo boss health applies only at 1 player. At 2 or more the captured baseline is restored,
+    /// even if MinPlayers still treats the count as solo for regular enemies.
+    /// </summary>
+    public static double BossHealthMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null)
+    {
+        if (!cfg.Enabled || playerCount != 1) return 1.0;
+        var isSolo = solo ?? IsSolo(playerCount, cfg);
+        if (isSolo && cfg.CombatEnabled && cfg.IncludeBosses)
+            return cfg.BossHealthMultiplier;
         return 1.0;
     }
 

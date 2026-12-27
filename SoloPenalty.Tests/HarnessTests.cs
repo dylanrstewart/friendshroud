@@ -54,6 +54,8 @@ public sealed class HarnessTests
         Assert.True(File.Exists(path), path + "\n" + kiln.DumpLogs());
         var text = File.ReadAllText(path);
         Assert.Contains("\"enabled\": true", text);
+        Assert.Contains("\"bossDamageMultiplier\": 2", text);
+        Assert.Contains("\"bossHealthMultiplier\": 4", text);
         File.WriteAllText(path, text.Replace("\"enabled\": true", "\"enabled\": false"));
         kiln.Run(() => Config.Find("solo-penalty")!.Reload());
         kiln.Step();
@@ -87,6 +89,28 @@ public sealed class HarnessTests
         Assert.Equal(2, kiln.Run(() => Players.Count));
         Assert.Equal(soloAfterAda, CountNotice(kiln, "Solo penalty active"));
         Assert.Equal(0, CountNotice(kiln, "Normal rates restored"));
+    }
+
+    [Fact]
+    public void Existing_config_keeps_old_boss_multipliers()
+    {
+        using var kiln = new KilnHarness();
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        var path = Path.Combine(kiln.ConfigDirectory, "solo-penalty.json");
+        Assert.True(File.Exists(path), kiln.DumpLogs());
+        var text = File.ReadAllText(path)
+            .Replace("\"bossDamageMultiplier\": 2", "\"bossDamageMultiplier\": 1.5")
+            .Replace("\"bossHealthMultiplier\": 4", "\"bossHealthMultiplier\": 1.5");
+        File.WriteAllText(path, text);
+        kiln.Run(() => Config.Find("solo-penalty")!.Reload());
+        kiln.Step();
+
+        var kept = File.ReadAllText(path);
+        Assert.Contains("\"bossDamageMultiplier\": 1.5", kept);
+        Assert.Contains("\"bossHealthMultiplier\": 1.5", kept);
     }
 
     private static bool HasNotice(KilnHarness kiln, string text) =>

@@ -32,8 +32,9 @@ public sealed class GroupBossDamageTests
     [Fact]
     public void One_player_uses_solo_penalty_not_group_scale()
     {
-        var cfg = new ConfigSnapshot { BossDamageMultiplier = 1.5 };
-        Assert.Equal(1.5, PenaltyMath.BossDamageMultiplier(1, cfg), 5);
+        var cfg = new ConfigSnapshot();
+        Assert.Equal(2.0, PenaltyMath.BossDamageMultiplier(1, cfg), 5);
+        Assert.Equal(4.0, PenaltyMath.BossHealthMultiplier(1, cfg), 5);
         Assert.NotEqual(
             PenaltyMath.GroupBossDamageMultiplier(1, cfg.GroupBossDamageStep, cfg.GroupBossDamageCap),
             PenaltyMath.BossDamageMultiplier(1, cfg));
@@ -42,10 +43,11 @@ public sealed class GroupBossDamageTests
     [Fact]
     public void Two_or_more_players_use_group_scale_not_solo_penalty()
     {
-        var cfg = new ConfigSnapshot { BossDamageMultiplier = 1.5, MinPlayers = 3 };
+        var cfg = new ConfigSnapshot { MinPlayers = 3 };
         Assert.Equal(1.15, PenaltyMath.BossDamageMultiplier(2, cfg), 5);
         Assert.Equal(1.45, PenaltyMath.BossDamageMultiplier(4, cfg), 5);
-        Assert.NotEqual(1.5, PenaltyMath.BossDamageMultiplier(2, cfg));
+        Assert.NotEqual(2.0, PenaltyMath.BossDamageMultiplier(2, cfg));
+        Assert.Equal(1.0, PenaltyMath.BossHealthMultiplier(2, cfg), 5);
     }
 
     [Fact]
@@ -56,7 +58,8 @@ public sealed class GroupBossDamageTests
         var cfg = new ConfigSnapshot();
 
         Assert.True(applier.TrySync(1, cfg));
-        Assert.Equal(1.5, world["bossDamageFactor"], 5);
+        Assert.Equal(2.0, world["bossDamageFactor"], 5);
+        Assert.Equal(4.0, world["bossHealthFactor"], 5);
         Assert.Equal(1.5, world["enemyDamageFactor"], 5);
 
         Assert.True(applier.TrySync(2, cfg));
@@ -102,6 +105,38 @@ public sealed class GroupBossDamageTests
         var recovered = new PenaltyApplier(world, dir, _ => { }, _ => { });
         Assert.True(recovered.TryRecoverJournal());
         Assert.Equal(1.0, world["bossDamageFactor"], 5);
+    }
+
+    [Fact]
+    public void Solo_boss_defaults_are_relative_to_the_captured_baseline()
+    {
+        var world = World();
+        world.SetRaw("bossDamageFactor", 1.2);
+        world.SetRaw("bossHealthFactor", 1.3);
+        var applier = new PenaltyApplier(world, NewDir(), _ => { }, _ => { });
+        Assert.True(applier.TrySync(1, new ConfigSnapshot()));
+        Assert.Equal(2.4, world["bossDamageFactor"], 5);
+        Assert.Equal(5.2, world["bossHealthFactor"], 5);
+        Assert.Equal(1.5, world["enemyDamageFactor"], 5);
+        Assert.Equal(1.5, world["enemyHealthFactor"], 5);
+    }
+
+    [Fact]
+    public void Leaving_solo_restores_boss_health_and_uses_the_group_damage_scale()
+    {
+        var world = World();
+        var applier = new PenaltyApplier(world, NewDir(), _ => { }, _ => { });
+        var cfg = new ConfigSnapshot { MinPlayers = 3 };
+
+        Assert.True(applier.TrySync(1, cfg));
+        Assert.Equal(2.0, world["bossDamageFactor"], 5);
+        Assert.Equal(4.0, world["bossHealthFactor"], 5);
+
+        Assert.True(applier.TrySync(2, cfg));
+        Assert.Equal(1.0, world["bossHealthFactor"], 5);
+        Assert.Equal(1.15, world["bossDamageFactor"], 5);
+        Assert.Equal(1.5, world["enemyDamageFactor"], 5);
+        Assert.Equal(1.5, world["enemyHealthFactor"], 5);
     }
 
     [Fact]

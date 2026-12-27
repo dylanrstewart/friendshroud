@@ -2,8 +2,8 @@
   <PropertyGroup>
     <KilnModId>solo-penalty</KilnModId>
     <KilnModName>Solo Penalty</KilnModName>
-    <Version>0.2.0</Version>
-    <Description>Penalizes solo play and scales boss damage with the online player count.</Description>
+    <Version>0.3.0</Version>
+    <Description>Penalizes solo play, including much stronger solo bosses, and scales boss damage with the online player count.</Description>
     <KilnServices>Players;Chat;Settings</KilnServices>
     <KilnSide>server</KilnSide>
     <KilnClients>none</KilnClients>
