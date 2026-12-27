@@ -28,8 +28,10 @@ public sealed class CombatSection
     [Comment("Multiplies the world's current enemyHealthFactor."), Range(0.25, 4, SoftMax = true)]
     public double EnemyHealthMultiplier { get; set; } = 1.5;
     public bool IncludeBosses { get; set; } = true;
-    [Range(0.2, 5, SoftMax = true)] public double BossDamageMultiplier { get; set; } = 1.5;
-    [Range(0.2, 5, SoftMax = true)] public double BossHealthMultiplier { get; set; } = 1.5;
+    [Comment("Solo only (1 player). Multiplies the captured bossDamageFactor baseline."), Range(0.2, 5, SoftMax = true)]
+    public double BossDamageMultiplier { get; set; } = 2.0;
+    [Comment("Solo only (1 player). Multiplies the captured bossHealthFactor baseline. 4x a baseline above 1.25 can land past the game's 0.2-5 range; Kiln still accepts a mod's value."), Range(0.2, 5, SoftMax = true)]
+    public double BossHealthMultiplier { get; set; } = 4.0;
 }
 
 public sealed class GroupBossDamageSection

@@ -10,8 +10,8 @@ public sealed class ConfigSnapshot
     public double EnemyDamageMultiplier { get; init; } = 1.5;
     public double EnemyHealthMultiplier { get; init; } = 1.5;
     public bool IncludeBosses { get; init; } = true;
-    public double BossDamageMultiplier { get; init; } = 1.5;
-    public double BossHealthMultiplier { get; init; } = 1.5;
+    public double BossDamageMultiplier { get; init; } = 2.0;
+    public double BossHealthMultiplier { get; init; } = 4.0;
     public bool GroupBossDamageEnabled { get; init; } = true;
     public double GroupBossDamageStep { get; init; } = 0.15;
     public double GroupBossDamageCap { get; init; } = 2.0;
