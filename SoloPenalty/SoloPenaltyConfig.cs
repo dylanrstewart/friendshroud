@@ -14,6 +14,7 @@ public sealed class SoloPenaltyConfig
     public int GraceSeconds { get; set; } = 0;
 
     public CombatSection Combat { get; set; } = new();
+    public GroupBossDamageSection GroupBossDamage { get; set; } = new();
     public LootSection Loot { get; set; } = new();
     public XpSection Xp { get; set; } = new();
     public ChatSection Chat { get; set; } = new();
@@ -29,6 +30,16 @@ public sealed class CombatSection
     public bool IncludeBosses { get; set; } = true;
     [Range(0.2, 5, SoftMax = true)] public double BossDamageMultiplier { get; set; } = 1.5;
     [Range(0.2, 5, SoftMax = true)] public double BossHealthMultiplier { get; set; } = 1.5;
+}
+
+public sealed class GroupBossDamageSection
+{
+    [Comment("When true, bosses deal more damage as more players are online (2+). Does not stack with the solo boss-damage penalty.")]
+    public bool Enabled { get; set; } = true;
+    [Comment("Added to the multiplier for each player after the first. 0.15 = about 15% more per extra player."), Range(0, 1, SoftMax = true)]
+    public double PerPlayerStep { get; set; } = 0.15;
+    [Comment("Maximum group boss-damage multiplier."), Range(1, 5, SoftMax = true)]
+    public double Cap { get; set; } = 2.0;
 }
 
 public sealed class LootSection
