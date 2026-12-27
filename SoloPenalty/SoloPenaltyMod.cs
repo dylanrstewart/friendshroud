@@ -168,13 +168,15 @@ public sealed class SoloPenaltyMod : Mod
             // Hold the solo penalty, and drop any group boss-damage scale: at 1 player the two must not stack.
             var hold = new ConfigSnapshot
             {
-                Enabled = false,
+                Enabled = cfg.Enabled,
                 MinPlayers = cfg.MinPlayers,
                 GroupBossDamageEnabled = false,
-                CombatEnabled = cfg.CombatEnabled,
-                LootEnabled = cfg.LootEnabled,
-                XpEnabled = cfg.XpEnabled,
-                IncludeBosses = cfg.IncludeBosses,
+                CombatEnabled = false,
+                LootEnabled = false,
+                XpEnabled = false,
+                IncludeBosses = false,
+                ShroudTimerEnabled = cfg.ShroudTimerEnabled,
+                ShroudTimerMaxMinutes = cfg.ShroudTimerMaxMinutes,
             };
             if (!_applier.TrySync(count, hold)) return;
             _lastEvaluatedCount = count;

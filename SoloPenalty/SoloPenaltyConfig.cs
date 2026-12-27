@@ -15,6 +15,7 @@ public sealed class SoloPenaltyConfig
 
     public CombatSection Combat { get; set; } = new();
     public GroupBossDamageSection GroupBossDamage { get; set; } = new();
+    public ShroudTimerSection ShroudTimer { get; set; } = new();
     public LootSection Loot { get; set; } = new();
     public XpSection Xp { get; set; } = new();
     public ChatSection Chat { get; set; } = new();
@@ -42,6 +43,14 @@ public sealed class GroupBossDamageSection
     public double PerPlayerStep { get; set; } = 0.15;
     [Comment("Maximum group boss-damage multiplier."), Range(1, 5, SoftMax = true)]
     public double Cap { get; set; } = 2.0;
+}
+
+public sealed class ShroudTimerSection
+{
+    [Comment("When true, cap shroudTimeFactor while at least one player is in game. The setting is a factor, not minutes.")]
+    public bool Enabled { get; set; } = true;
+    [Comment("Maximum Shroud time in minutes. Default 1. Converted to a shroudTimeFactor using the documented flame-base seconds."), Range(0.25, 30, SoftMax = true)]
+    public double MaxMinutes { get; set; } = 1.0;
 }
 
 public sealed class LootSection

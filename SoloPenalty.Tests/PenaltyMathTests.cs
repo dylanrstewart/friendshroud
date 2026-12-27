@@ -27,6 +27,7 @@ public sealed class PenaltyMathTests
             "experienceCombatFactor",
             "experienceMiningFactor",
             "experienceExplorationQuestsFactor",
+            "shroudTimeFactor",
         ], names);
     }
 
@@ -39,6 +40,7 @@ public sealed class PenaltyMathTests
             IncludeBosses = false,
             LootEnabled = false,
             XpEnabled = false,
+            ShroudTimerEnabled = false,
         };
         var names = PenaltyMath.ManagedSettings(cfg).Select(s => s.Name).ToArray();
         Assert.Equal(["enemyDamageFactor", "enemyHealthFactor", "bossDamageFactor"], names);

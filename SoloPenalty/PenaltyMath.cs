@@ -3,6 +3,18 @@ namespace SoloPenalty;
 public static class PenaltyMath
 {
     public const string BossDamageSetting = "bossDamageFactor";
+    public const string ShroudTimeSetting = "shroudTimeFactor";
+
+    /// <summary>
+    /// Documented vanilla flame-base Shroud time, in seconds, before <c>shroudTimeFactor</c>.
+    /// Lab reads: flame 3 = 420, flame 4 = 480, flame 7 = 660, so base 240 and +60 per flame level.
+    /// <c>flameLevelMax</c> is 20, so the unscaled maximum is 240 + 60 * 20 = 1440 seconds.
+    /// </summary>
+    public const int VanillaFogBaseSeconds = 240;
+    public const int VanillaFogPerFlameLevelSeconds = 60;
+    public const int VanillaFlameLevelMax = 20;
+    public const int VanillaUnscaledShroudSecondsAtMaxFlame =
+        VanillaFogBaseSeconds + VanillaFogPerFlameLevelSeconds * VanillaFlameLevelMax;
 
     public static double Apply(double baseline, double multiplier) => baseline * multiplier;
 
@@ -49,7 +61,30 @@ public static class PenaltyMath
             list.Add(("experienceExplorationQuestsFactor", solo ? cfg.ExplorationQuestsXpMultiplier : 1.0));
         }
 
+        if (cfg.ShroudTimerEnabled)
+            list.Add((ShroudTimeSetting, 1.0));
+
         return list;
+    }
+
+    /// <summary>
+    /// Factor that makes the unscaled flame-base Shroud time at max flame equal <paramref name="maxMinutes"/>.
+    /// The game stores <c>shroudTimeFactor</c>, not minutes. Default 1 minute is 60 / 1440.
+    /// </summary>
+    public static double ShroudTimeFactorForMinutes(double maxMinutes, int unscaledSecondsAtMaxFlame = VanillaUnscaledShroudSecondsAtMaxFlame)
+    {
+        if (unscaledSecondsAtMaxFlame <= 0) return 1.0;
+        return (maxMinutes * 60.0) / unscaledSecondsAtMaxFlame;
+    }
+
+    /// <summary>
+    /// While anyone is online, cap the captured baseline. Never raise a baseline that is already shorter.
+    /// </summary>
+    public static double ShroudTimeFactorTarget(int playerCount, ConfigSnapshot cfg, double baseline, int unscaledSecondsAtMaxFlame = VanillaUnscaledShroudSecondsAtMaxFlame)
+    {
+        if (!cfg.Enabled || !cfg.ShroudTimerEnabled || playerCount < 1) return baseline;
+        var cap = ShroudTimeFactorForMinutes(cfg.ShroudTimerMaxMinutes, unscaledSecondsAtMaxFlame);
+        return Math.Min(baseline, cap);
     }
 
     public static double BossDamageMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null)
@@ -86,6 +121,7 @@ public static class PenaltyMath
     public static IReadOnlyList<(string Name, double Multiplier)> ManagedSettings(ConfigSnapshot cfg) =>
         TargetMultipliers(1, cfg)
             .Concat(TargetMultipliers(2, cfg))
+            .Concat(cfg.ShroudTimerEnabled ? [(ShroudTimeSetting, 1.0)] : [])
             .GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
             .ToList();
