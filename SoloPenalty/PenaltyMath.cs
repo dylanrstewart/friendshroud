@@ -2,29 +2,78 @@ namespace SoloPenalty;
 
 public static class PenaltyMath
 {
+    public const string BossDamageSetting = "bossDamageFactor";
+
     public static double Apply(double baseline, double multiplier) => baseline * multiplier;
 
-    public static IReadOnlyList<(string Name, double Multiplier)> ManagedSettings(ConfigSnapshot cfg)
+    /// <summary>
+    /// Group boss-damage multiplier: min(cap, 1 + step * (playerCount - 1)) while playerCount &gt;= 1.
+    /// Callers must not apply this at 1 player when the solo boss-damage penalty is in effect.
+    /// </summary>
+    public static double GroupBossDamageMultiplier(int playerCount, double step, double cap)
     {
+        if (playerCount < 1) return 1.0;
+        var raw = 1.0 + step * (playerCount - 1);
+        return Math.Min(cap, raw);
+    }
+
+    public static bool IsSolo(int playerCount, ConfigSnapshot cfg) =>
+        cfg.Enabled && playerCount >= 1 && playerCount < cfg.MinPlayers;
+
+    /// <summary>
+    /// Target multiplier for each setting this mod may change at <paramref name="playerCount"/>.
+    /// 1.0 means restore the captured baseline. Boss damage uses the solo penalty only at 1 player,
+    /// and the group scale only at 2 or more.
+    /// </summary>
+    public static IReadOnlyList<(string Name, double Multiplier)> TargetMultipliers(int playerCount, ConfigSnapshot cfg)
+    {
+        var solo = IsSolo(playerCount, cfg);
         var list = new List<(string, double)>();
+
         if (cfg.CombatEnabled)
         {
-            list.Add(("enemyDamageFactor", cfg.EnemyDamageMultiplier));
-            list.Add(("enemyHealthFactor", cfg.EnemyHealthMultiplier));
+            list.Add(("enemyDamageFactor", solo ? cfg.EnemyDamageMultiplier : 1.0));
+            list.Add(("enemyHealthFactor", solo ? cfg.EnemyHealthMultiplier : 1.0));
             if (cfg.IncludeBosses)
-            {
-                list.Add(("bossDamageFactor", cfg.BossDamageMultiplier));
-                list.Add(("bossHealthFactor", cfg.BossHealthMultiplier));
-            }
+                list.Add(("bossHealthFactor", solo ? cfg.BossHealthMultiplier : 1.0));
         }
+
+        list.Add((BossDamageSetting, BossDamageMultiplier(playerCount, cfg, solo)));
+
         if (cfg.LootEnabled)
-            list.Add(("resourceDropStackAmountFactor", cfg.LootMultiplier));
+            list.Add(("resourceDropStackAmountFactor", solo ? cfg.LootMultiplier : 1.0));
         if (cfg.XpEnabled)
         {
-            list.Add(("experienceCombatFactor", cfg.CombatXpMultiplier));
-            list.Add(("experienceMiningFactor", cfg.MiningXpMultiplier));
-            list.Add(("experienceExplorationQuestsFactor", cfg.ExplorationQuestsXpMultiplier));
+            list.Add(("experienceCombatFactor", solo ? cfg.CombatXpMultiplier : 1.0));
+            list.Add(("experienceMiningFactor", solo ? cfg.MiningXpMultiplier : 1.0));
+            list.Add(("experienceExplorationQuestsFactor", solo ? cfg.ExplorationQuestsXpMultiplier : 1.0));
         }
+
         return list;
     }
+
+    public static double BossDamageMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null)
+    {
+        if (!cfg.Enabled || playerCount <= 0) return 1.0;
+
+        var isSolo = solo ?? IsSolo(playerCount, cfg);
+        if (playerCount == 1)
+        {
+            if (isSolo && cfg.CombatEnabled && cfg.IncludeBosses)
+                return cfg.BossDamageMultiplier;
+            return 1.0;
+        }
+
+        if (playerCount >= 2 && cfg.GroupBossDamageEnabled)
+            return GroupBossDamageMultiplier(playerCount, cfg.GroupBossDamageStep, cfg.GroupBossDamageCap);
+
+        return 1.0;
+    }
+
+    public static IReadOnlyList<(string Name, double Multiplier)> ManagedSettings(ConfigSnapshot cfg) =>
+        TargetMultipliers(1, cfg)
+            .Concat(TargetMultipliers(2, cfg))
+            .GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
 }

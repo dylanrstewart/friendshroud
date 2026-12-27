@@ -23,6 +23,7 @@ public sealed class PenaltyApplier
 
     public bool Penalized { get; private set; }
     public bool PendingRestore { get; private set; }
+    public bool HasOverrides => _applied.Count > 0;
     public IReadOnlyDictionary<string, AppliedSetting> Applied => _applied;
 
     public bool CanChangeSettings => _settings.Available && _settings.Ready;
@@ -75,118 +76,67 @@ public sealed class PenaltyApplier
         return true;
     }
 
-    public bool TryEnter(ConfigSnapshot cfg)
+    public bool TryEnter(ConfigSnapshot cfg) => TrySync(1, cfg);
+
+    public bool TryLeave() => TrySync(0, new ConfigSnapshot { Enabled = false, GroupBossDamageEnabled = false });
+
+    /// <summary>
+    /// Bring every managed setting to the value required by <paramref name="playerCount"/>.
+    /// Multipliers always use the captured baseline, never an already-scaled live value.
+    /// </summary>
+    public bool TrySync(int playerCount, ConfigSnapshot cfg)
     {
         if (!_settings.Available)
         {
-            Penalized = true;
+            Penalized = PenaltyMath.IsSolo(playerCount, cfg);
             PendingRestore = false;
-            return true;
-        }
-        if (!_settings.Ready) return false;
-
-        var managed = PenaltyMath.ManagedSettings(cfg);
-        var pending = new List<(string Name, double Next, bool Last)>();
-        foreach (var (name, multiplier) in managed)
-        {
-            if (!_settings.Has(name))
-            {
-                WarnMissing(name);
-                continue;
-            }
-            pending.Add((name, 0, false));
-        }
-
-        _applied.Clear();
-        for (var i = 0; i < pending.Count; i++)
-        {
-            var name = pending[i].Name;
-            var multiplier = managed.First(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Multiplier;
-            double baseline;
-            try
-            {
-                if (!SettingValues.TryDouble(_settings.Get(name), out baseline))
-                {
-                    _warn($"solo-penalty: {name} is not a numeric factor on this game build; skipped");
-                    continue;
-                }
-            }
-            catch (Exception ex)
-            {
-                _warn($"solo-penalty: could not read {name} ({ex.Message}); skipped");
-                continue;
-            }
-
-            var next = PenaltyMath.Apply(baseline, multiplier);
-            var last = i == pending.Count - 1;
-            if (!_settings.TrySet(name, next, out var before, out var after, out var error, resend: last, anyValue: false))
-            {
-                _warn($"solo-penalty: could not set {name} to {next} ({error})");
-                continue;
-            }
-
-            var recordedBefore = SettingValues.TryDouble(before, out var b) ? b : baseline;
-            var recordedAfter = SettingValues.TryDouble(after, out var a) ? a : next;
-            _applied[name] = new AppliedSetting(recordedBefore, recordedAfter);
-            _info($"solo-penalty: {name} {recordedBefore} -> {recordedAfter} (x{multiplier})");
-        }
-
-        WriteJournal();
-        Penalized = true;
-        PendingRestore = false;
-        return true;
-    }
-
-    public bool TryLeave()
-    {
-        if (!_settings.Available)
-        {
-            ClearPenalty();
+            if (playerCount <= 0) _applied.Clear();
             return true;
         }
         if (!_settings.Ready)
         {
-            PendingRestore = true;
+            if (playerCount <= 0 || !cfg.Enabled) PendingRestore = HasOverrides;
             return false;
         }
 
-        var names = _applied.Keys.ToList();
-        for (var i = 0; i < names.Count; i++)
+        var targets = PenaltyMath.TargetMultipliers(playerCount, cfg);
+        var work = new List<(string Name, double Multiplier)>();
+        foreach (var target in targets)
         {
-            var name = names[i];
-            var record = _applied[name];
-            if (!_settings.Has(name))
+            if (!_settings.Has(target.Name))
             {
-                WarnMissing(name);
+                WarnMissing(target.Name);
                 continue;
             }
-
-            object current;
-            try { current = _settings.Get(name); }
-            catch (Exception ex)
-            {
-                _warn($"solo-penalty: could not read {name} while restoring ({ex.Message})");
-                PendingRestore = true;
-                return false;
-            }
-
-            if (!SettingValues.Same(current, record.After))
-            {
-                _info($"solo-penalty: {name} was changed by someone else ({current}, this mod set {record.After}); left as it is");
-                continue;
-            }
-
-            var last = i == names.Count - 1;
-            if (!_settings.TrySet(name, record.Before, out _, out _, out var error, resend: last, anyValue: true))
-            {
-                _warn($"solo-penalty: {name} could not be put back to {record.Before} ({error})");
-                PendingRestore = true;
-                return false;
-            }
-            _info($"solo-penalty: {name} restored to {record.Before}");
+            work.Add(target);
         }
 
-        ClearPenalty();
+        var writes = new List<(string Name, double Multiplier)>();
+        foreach (var item in work)
+        {
+            if (NeedsWrite(item.Name, item.Multiplier))
+                writes.Add(item);
+            else if (!TryApplyOne(item.Name, item.Multiplier, last: false))
+            {
+                PendingRestore = true;
+                return false;
+            }
+        }
+
+        for (var i = 0; i < writes.Count; i++)
+        {
+            var (name, multiplier) = writes[i];
+            if (!TryApplyOne(name, multiplier, last: i == writes.Count - 1))
+            {
+                PendingRestore = true;
+                return false;
+            }
+        }
+
+        Penalized = PenaltyMath.IsSolo(playerCount, cfg);
+        PendingRestore = false;
+        if (_applied.Count == 0) CrashJournal.Delete(_dataDirectory);
+        else WriteJournal(playerCount, cfg);
         return true;
     }
 
@@ -196,17 +146,86 @@ public sealed class PenaltyApplier
         PendingRestore = false;
     }
 
-    private void ClearPenalty()
+    private bool NeedsWrite(string name, double multiplier)
     {
-        _applied.Clear();
-        Penalized = false;
-        PendingRestore = false;
-        CrashJournal.Delete(_dataDirectory);
+        try
+        {
+            if (!SettingValues.TryDouble(_settings.Get(name), out var current)) return false;
+            var ours = _applied.TryGetValue(name, out var record) && SettingValues.Same(current, record.After);
+            if (_applied.ContainsKey(name) && !ours) return false;
+            var baseline = ours ? record.Before : current;
+            return !SettingValues.Same(current, PenaltyMath.Apply(baseline, multiplier));
+        }
+        catch
+        {
+            return true;
+        }
     }
 
-    private void WriteJournal()
+    private bool TryApplyOne(string name, double multiplier, bool last)
     {
-        var journal = new CrashJournal { Penalized = true };
+        object currentObj;
+        try { currentObj = _settings.Get(name); }
+        catch (Exception ex)
+        {
+            _warn($"solo-penalty: could not read {name} ({ex.Message})");
+            return false;
+        }
+        if (!SettingValues.TryDouble(currentObj, out var current))
+        {
+            _warn($"solo-penalty: {name} is not a numeric factor on this game build; skipped");
+            return true;
+        }
+
+        var ours = _applied.TryGetValue(name, out var record) && SettingValues.Same(current, record.After);
+        if (_applied.ContainsKey(name) && !ours)
+        {
+            _info($"solo-penalty: {name} was changed by someone else ({current}, this mod set {record.After}); left as it is");
+            _applied.Remove(name);
+            return true;
+        }
+
+        var baseline = ours ? record.Before : current;
+        var next = PenaltyMath.Apply(baseline, multiplier);
+
+        if (SettingValues.Same(current, next))
+        {
+            if (SettingValues.Same(next, baseline))
+                _applied.Remove(name);
+            else
+                _applied[name] = new AppliedSetting(baseline, current);
+            return true;
+        }
+
+        var restoring = SettingValues.Same(next, baseline);
+        if (!_settings.TrySet(name, next, out var before, out var after, out var error, resend: last, anyValue: restoring))
+        {
+            _warn($"solo-penalty: could not set {name} to {next} ({error})");
+            return false;
+        }
+
+        var recordedAfter = SettingValues.TryDouble(after, out var a) ? a : next;
+        if (SettingValues.Same(recordedAfter, baseline))
+        {
+            _applied.Remove(name);
+            _info($"solo-penalty: {name} restored to {baseline}");
+        }
+        else
+        {
+            _applied[name] = new AppliedSetting(baseline, recordedAfter);
+            _info($"solo-penalty: {name} {baseline} -> {recordedAfter} (x{multiplier})");
+        }
+        return true;
+    }
+
+    private void WriteJournal(int playerCount, ConfigSnapshot cfg)
+    {
+        var journal = new CrashJournal
+        {
+            Penalized = Penalized,
+            GroupScaled = playerCount >= 2 && cfg.Enabled && cfg.GroupBossDamageEnabled,
+            PlayerCount = playerCount,
+        };
         foreach (var (name, record) in _applied)
         {
             journal.Baseline[name] = record.Before;

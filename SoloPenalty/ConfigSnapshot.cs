@@ -12,6 +12,9 @@ public sealed class ConfigSnapshot
     public bool IncludeBosses { get; init; } = true;
     public double BossDamageMultiplier { get; init; } = 1.5;
     public double BossHealthMultiplier { get; init; } = 1.5;
+    public bool GroupBossDamageEnabled { get; init; } = true;
+    public double GroupBossDamageStep { get; init; } = 0.15;
+    public double GroupBossDamageCap { get; init; } = 2.0;
     public bool LootEnabled { get; init; } = true;
     public double LootMultiplier { get; init; } = 0.5;
     public bool XpEnabled { get; init; } = true;
@@ -34,6 +37,9 @@ public sealed class ConfigSnapshot
         IncludeBosses = cfg.Combat.IncludeBosses,
         BossDamageMultiplier = cfg.Combat.BossDamageMultiplier,
         BossHealthMultiplier = cfg.Combat.BossHealthMultiplier,
+        GroupBossDamageEnabled = cfg.GroupBossDamage.Enabled,
+        GroupBossDamageStep = cfg.GroupBossDamage.PerPlayerStep,
+        GroupBossDamageCap = cfg.GroupBossDamage.Cap,
         LootEnabled = cfg.Loot.Enabled,
         LootMultiplier = cfg.Loot.LootMultiplier,
         XpEnabled = cfg.Xp.Enabled,

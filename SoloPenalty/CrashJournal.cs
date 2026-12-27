@@ -15,6 +15,8 @@ public sealed class CrashJournal
     };
 
     public bool Penalized { get; set; }
+    public bool GroupScaled { get; set; }
+    public int PlayerCount { get; set; }
     public Dictionary<string, double> Baseline { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, double> Applied { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

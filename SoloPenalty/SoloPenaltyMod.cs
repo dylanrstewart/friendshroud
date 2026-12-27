@@ -52,7 +52,7 @@ public sealed class SoloPenaltyMod : Mod
         }
         if (_cfg is not null) _cfg.Changed -= OnConfigChanged;
 
-        if (_applier is { Penalized: true } || _machine.Penalized)
+        if (_applier is { HasOverrides: true } || _applier is { Penalized: true } || _machine.Penalized)
         {
             if (_applier is not null && !_applier.TryLeave())
                 Log.Warn("solo-penalty: unloading while the baseline could not be put back (settings not ready); the crash journal stays");
@@ -134,8 +134,8 @@ public sealed class SoloPenaltyMod : Mod
 
         if (_applier.PendingRestore)
         {
-            if (!_applier.TryLeave()) return;
-            _machine.Reset();
+            if (!_applier.TrySync(Players.Available ? Players.Count : 0, Snapshot())) return;
+            if (!_applier.HasOverrides) _machine.Reset();
         }
 
         if (!Players.Available)
@@ -152,21 +152,11 @@ public sealed class SoloPenaltyMod : Mod
         var count = Players.Count;
 
         if (_configDirty)
-        {
             _configDirty = false;
-            if (_machine.Penalized || _applier.Penalized)
-            {
-                if (!_applier.TryLeave()) return;
-                _machine.Reset();
-                var stillWant = cfg.Enabled && count >= 1 && count < cfg.MinPlayers;
-                if (!stillWant)
-                    Announce(cfg.Format(cfg.RestoredMessage, count), cfg, broadcast: count > 0);
-            }
-        }
 
-        if (reason == "poll" && count == _lastEvaluatedCount && !_graceArmed) return;
+        if (reason == "poll" && count == _lastEvaluatedCount && !_graceArmed && !_configDirty) return;
 
-        var wantPenalty = cfg.Enabled && count >= 1 && count < cfg.MinPlayers;
+        var wantPenalty = PenaltyMath.IsSolo(count, cfg);
         if (wantPenalty && !_machine.Penalized && cfg.GraceSeconds > 0 && reason != "grace")
         {
             if (!_graceArmed)
@@ -175,6 +165,18 @@ public sealed class SoloPenaltyMod : Mod
                 _graceMs = 0;
                 Log.Info($"solo-penalty: {count} player(s) online; waiting {cfg.GraceSeconds}s before the solo penalty");
             }
+            // Hold the solo penalty, and drop any group boss-damage scale: at 1 player the two must not stack.
+            var hold = new ConfigSnapshot
+            {
+                Enabled = false,
+                MinPlayers = cfg.MinPlayers,
+                GroupBossDamageEnabled = false,
+                CombatEnabled = cfg.CombatEnabled,
+                LootEnabled = cfg.LootEnabled,
+                XpEnabled = cfg.XpEnabled,
+                IncludeBosses = cfg.IncludeBosses,
+            };
+            if (!_applier.TrySync(count, hold)) return;
             _lastEvaluatedCount = count;
             return;
         }
@@ -187,30 +189,23 @@ public sealed class SoloPenaltyMod : Mod
         var transition = _machine.Evaluate(count, cfg);
         _lastEvaluatedCount = count;
 
+        if (!_applier.TrySync(count, cfg))
+        {
+            if (transition == PenaltyTransition.EnterPenalty) _machine.Reset();
+            else if (transition is PenaltyTransition.LeavePenalty or PenaltyTransition.LeavePenaltySilent)
+                _machine.MarkPenalized();
+            return;
+        }
+
         switch (transition)
         {
             case PenaltyTransition.EnterPenalty:
-                if (!_applier.TryEnter(cfg))
-                {
-                    _machine.Reset();
-                    return;
-                }
                 Announce(cfg.Format(cfg.SoloMessage, count), cfg, broadcast: true);
                 break;
             case PenaltyTransition.LeavePenalty:
-                if (!_applier.TryLeave())
-                {
-                    _machine.MarkPenalized();
-                    return;
-                }
                 Announce(cfg.Format(cfg.RestoredMessage, count), cfg, broadcast: true);
                 break;
             case PenaltyTransition.LeavePenaltySilent:
-                if (!_applier.TryLeave())
-                {
-                    _machine.MarkPenalized();
-                    return;
-                }
                 Announce(cfg.Format(cfg.RestoredMessage, count), cfg, broadcast: false);
                 break;
         }
@@ -234,7 +229,8 @@ public sealed class SoloPenaltyMod : Mod
     {
         var cfg = _cfg is null ? new ConfigSnapshot() : Snapshot();
         var count = Players.Available ? Players.Count : -1;
-        c.Reply($"solo-penalty: enabled={cfg.Enabled} penalized={_machine.Penalized} players={count} minPlayers={cfg.MinPlayers}");
+        var group = count >= 2 ? PenaltyMath.BossDamageMultiplier(count, cfg) : 1.0;
+        c.Reply($"solo-penalty: enabled={cfg.Enabled} penalized={_machine.Penalized} players={count} minPlayers={cfg.MinPlayers} bossDamageScale={group:0.###}");
         if (!_settings.Available)
         {
             c.Reply("kiln.settings is unavailable");

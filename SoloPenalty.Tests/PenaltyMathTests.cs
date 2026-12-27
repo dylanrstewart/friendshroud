@@ -21,8 +21,8 @@ public sealed class PenaltyMathTests
         [
             "enemyDamageFactor",
             "enemyHealthFactor",
-            "bossDamageFactor",
             "bossHealthFactor",
+            "bossDamageFactor",
             "resourceDropStackAmountFactor",
             "experienceCombatFactor",
             "experienceMiningFactor",
@@ -41,6 +41,6 @@ public sealed class PenaltyMathTests
             XpEnabled = false,
         };
         var names = PenaltyMath.ManagedSettings(cfg).Select(s => s.Name).ToArray();
-        Assert.Equal(["enemyDamageFactor", "enemyHealthFactor"], names);
+        Assert.Equal(["enemyDamageFactor", "enemyHealthFactor", "bossDamageFactor"], names);
     }
 }
