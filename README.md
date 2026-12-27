@@ -1,6 +1,6 @@
 # friendshroud
 
-Server-only Kiln mod **Solo Penalty** (`solo-penalty`) for an Enshrouded dedicated server. It watches how many players are in game. While the count is solo (`1 .. MinPlayers-1`), it raises enemy combat factors and lowers loot and XP factors through `Kiln.Settings`. At 1 player, bosses deal 2x damage and have 4x health from the captured baseline. At 2 or more players, boss health returns to the baseline and bosses deal more damage from that baseline: `min(cap, 1 + step * (playerCount - 1))` with defaults `step = 0.15` and `cap = 2.0`. The solo boss multipliers and the group scale never stack. At 0 players every managed setting goes back to the baseline.
+Server-only Kiln mod **Solo Penalty** (`solo-penalty`) for an Enshrouded dedicated server. It watches how many players are in game. While the count is solo (`1 .. MinPlayers-1`), it raises enemy combat factors and lowers loot and XP factors through `Kiln.Settings`. At 1 player, bosses deal 2x damage and have 4x health from the captured baseline. At 2 or more players, boss health returns to the baseline and bosses deal more damage from that baseline: `min(cap, 1 + step * (playerCount - 1))` with defaults `step = 0.15` and `cap = 2.0`. The solo boss multipliers and the group scale never stack. While exactly 1 player is in game, `shroudTimeFactor` is capped so the flame-base Shroud timer is at most 1 minute. At 0 players, and at 2 or more players, `shroudTimeFactor` goes back to the captured baseline. At 0 players every other managed setting also goes back to the baseline.
 
 Vanilla clients can join (`side: server`, `clients: none`). The mod never calls `Settings.Save()`, so penalty values are not written into `enshrouded_server.json`.
 
@@ -27,13 +27,13 @@ dotnet test SoloPenalty.Tests/SoloPenalty.Tests.csproj -c Release
 dotnet build SoloPenalty/SoloPenalty.csproj -c Release -t:KilnPack
 ```
 
-The Release output folder is the mod folder (`SoloPenalty.dll` + generated `kiln.mod.json`). `KilnPack` writes `solo-penalty-0.3.0.kiln` next to that output.
+The Release output folder is the mod folder (`SoloPenalty.dll` + generated `kiln.mod.json`). `KilnPack` writes `solo-penalty-0.4.0.kiln` next to that output.
 
 Offline tests cover the state machine, multiplier math, journal restore, and chat notices. `kiln.settings` has no TestKit fake, so real setting changes need a live server.
 
 ## Install on a server
 
-Copy the Release output folder to `<server>/kiln/mods/solo-penalty/`, or drop `solo-penalty-0.3.0.kiln` into `<server>/kiln/mods/`. Kiln writes `kiln/config/solo-penalty.json` on first load. An existing `solo-penalty.json` keeps the values already in that file, including the old 1.5 boss multipliers.
+Copy the Release output folder to `<server>/kiln/mods/solo-penalty/`, or drop `solo-penalty-0.4.0.kiln` into `<server>/kiln/mods/`. Kiln writes `kiln/config/solo-penalty.json` on first load. An existing `solo-penalty.json` keeps the values already in that file, including the old 1.5 boss multipliers.
 
 Hot reload after replacing files:
 
@@ -50,6 +50,8 @@ Or rebuild with `dotnet build SoloPenalty/SoloPenalty.csproj -t:KilnDeploy -p:Ki
 Defaults live in `kiln/config/solo-penalty.json` (JSONC). Multipliers are relative to the world's captured baseline: `new = baseline * multiplier`. While solo, bosses use `combat.bossDamageMultiplier` (default 2.0) and `combat.bossHealthMultiplier` (default 4.0). Group boss damage uses `groupBossDamage.enabled`, `groupBossDamage.perPlayerStep` (default 0.15) and `groupBossDamage.cap` (default 2.0). At 2 or more players, boss health returns to the baseline and only the group damage scale applies.
 
 `bossHealthFactor` is documented as 0.2–5. A 4x baseline above 1.25 can land outside that range. Kiln still accepts a mod's value outside the game range (`Settings.TrySet`); this mod does not clamp it.
+
+`shroudTimeFactor` is a factor (game range 0.5–2, default 1), not minutes. Vanilla flame-base time is 240 seconds plus 60 per flame level, and max flame is 20, so 1440 seconds unscaled. A 1 minute cap is the factor `60 / 1440`. That value is outside the game's 0.5–2 range; Kiln still accepts it. The cap applies only at exactly 1 player. At 2 or more players the captured baseline is restored, so the timer is not limited to 60 seconds. Gear and skill bonuses can still add seconds on top of the flame base. The game also floors max Shroud time at 60 seconds. Config: `shroudTimer.enabled` (default true) and `shroudTimer.maxMinutes` (default 1). The player-count rule is in the mod, not in `solo-penalty.json`. An existing config keeps saved values. Kiln adds missing `shroudTimer` keys with the defaults above.
 
 ## Live checks still needed
 

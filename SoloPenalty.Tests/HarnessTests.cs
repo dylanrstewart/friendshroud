@@ -56,6 +56,7 @@ public sealed class HarnessTests
         Assert.Contains("\"enabled\": true", text);
         Assert.Contains("\"bossDamageMultiplier\": 2", text);
         Assert.Contains("\"bossHealthMultiplier\": 4", text);
+        Assert.Contains("\"maxMinutes\": 1", text);
         File.WriteAllText(path, text.Replace("\"enabled\": true", "\"enabled\": false"));
         kiln.Run(() => Config.Find("solo-penalty")!.Reload());
         kiln.Step();

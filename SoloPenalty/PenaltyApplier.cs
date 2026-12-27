@@ -99,7 +99,9 @@ public sealed class PenaltyApplier
             return false;
         }
 
-        var targets = PenaltyMath.TargetMultipliers(playerCount, cfg);
+        var targets = PenaltyMath.TargetMultipliers(playerCount, cfg)
+            .Where(t => !t.Name.Equals(PenaltyMath.ShroudTimeSetting, StringComparison.OrdinalIgnoreCase))
+            .ToList();
         var work = new List<(string Name, double Multiplier)>();
         foreach (var target in targets)
         {
@@ -111,10 +113,26 @@ public sealed class PenaltyApplier
             work.Add(target);
         }
 
+        if (_settings.Has(PenaltyMath.ShroudTimeSetting))
+        {
+            if (!TryApplyShroud(playerCount, cfg, last: false, dryRun: true, out _))
+            {
+                PendingRestore = true;
+                return false;
+            }
+            // Always run the real pass: a dry run that finds someone else changed the factor
+            // still has to drop our journal record, even when no write is needed.
+            work.Add((PenaltyMath.ShroudTimeSetting, 0));
+        }
+        else if (cfg.Enabled && cfg.ShroudTimerEnabled && playerCount == 1)
+        {
+            WarnMissing(PenaltyMath.ShroudTimeSetting);
+        }
+
         var writes = new List<(string Name, double Multiplier)>();
         foreach (var item in work)
         {
-            if (NeedsWrite(item.Name, item.Multiplier))
+            if (item.Name.Equals(PenaltyMath.ShroudTimeSetting, StringComparison.OrdinalIgnoreCase) || NeedsWrite(item.Name, item.Multiplier))
                 writes.Add(item);
             else if (!TryApplyOne(item.Name, item.Multiplier, last: false))
             {
@@ -126,7 +144,11 @@ public sealed class PenaltyApplier
         for (var i = 0; i < writes.Count; i++)
         {
             var (name, multiplier) = writes[i];
-            if (!TryApplyOne(name, multiplier, last: i == writes.Count - 1))
+            var last = i == writes.Count - 1;
+            var ok = name.Equals(PenaltyMath.ShroudTimeSetting, StringComparison.OrdinalIgnoreCase)
+                ? TryApplyShroud(playerCount, cfg, last, dryRun: false, out _)
+                : TryApplyOne(name, multiplier, last);
+            if (!ok)
             {
                 PendingRestore = true;
                 return false;
@@ -144,6 +166,66 @@ public sealed class PenaltyApplier
     {
         Penalized = true;
         PendingRestore = false;
+    }
+
+    private bool TryApplyShroud(int playerCount, ConfigSnapshot cfg, bool last, bool dryRun, out bool needsWrite)
+    {
+        needsWrite = false;
+        var name = PenaltyMath.ShroudTimeSetting;
+        object currentObj;
+        try { currentObj = _settings.Get(name); }
+        catch (Exception ex)
+        {
+            _warn($"solo-penalty: could not read {name} ({ex.Message})");
+            return false;
+        }
+        if (!SettingValues.TryDouble(currentObj, out var current))
+        {
+            _warn($"solo-penalty: {name} is not a numeric factor on this game build; skipped");
+            return true;
+        }
+
+        var ours = _applied.TryGetValue(name, out var record) && SettingValues.Same(current, record.After);
+        if (_applied.ContainsKey(name) && !ours)
+        {
+            if (!dryRun)
+            {
+                _info($"solo-penalty: {name} was changed by someone else ({current}, this mod set {record.After}); left as it is");
+                _applied.Remove(name);
+            }
+            return true;
+        }
+
+        var baseline = ours ? record.Before : current;
+        var next = PenaltyMath.ShroudTimeFactorTarget(playerCount, cfg, baseline);
+        needsWrite = !SettingValues.Same(current, next);
+        if (dryRun) return true;
+        if (!needsWrite)
+        {
+            if (SettingValues.Same(next, baseline)) _applied.Remove(name);
+            else _applied[name] = new AppliedSetting(baseline, current);
+            return true;
+        }
+
+        var restoring = SettingValues.Same(next, baseline);
+        if (!_settings.TrySet(name, next, out _, out var after, out var error, resend: last, anyValue: restoring))
+        {
+            _warn($"solo-penalty: could not set {name} to {next} ({error})");
+            return false;
+        }
+
+        var recordedAfter = SettingValues.TryDouble(after, out var a) ? a : next;
+        if (SettingValues.Same(recordedAfter, baseline))
+        {
+            _applied.Remove(name);
+            _info($"solo-penalty: {name} restored to {baseline}");
+        }
+        else
+        {
+            _applied[name] = new AppliedSetting(baseline, recordedAfter);
+            _info($"solo-penalty: {name} {baseline} -> {recordedAfter} ({cfg.ShroudTimerMaxMinutes:0.###} min cap factor)");
+        }
+        return true;
     }
 
     private bool NeedsWrite(string name, double multiplier)

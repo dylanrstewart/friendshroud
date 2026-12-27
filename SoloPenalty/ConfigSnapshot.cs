@@ -15,6 +15,8 @@ public sealed class ConfigSnapshot
     public bool GroupBossDamageEnabled { get; init; } = true;
     public double GroupBossDamageStep { get; init; } = 0.15;
     public double GroupBossDamageCap { get; init; } = 2.0;
+    public bool ShroudTimerEnabled { get; init; } = true;
+    public double ShroudTimerMaxMinutes { get; init; } = 1.0;
     public bool LootEnabled { get; init; } = true;
     public double LootMultiplier { get; init; } = 0.5;
     public bool XpEnabled { get; init; } = true;
@@ -40,6 +42,8 @@ public sealed class ConfigSnapshot
         GroupBossDamageEnabled = cfg.GroupBossDamage.Enabled,
         GroupBossDamageStep = cfg.GroupBossDamage.PerPlayerStep,
         GroupBossDamageCap = cfg.GroupBossDamage.Cap,
+        ShroudTimerEnabled = cfg.ShroudTimer.Enabled,
+        ShroudTimerMaxMinutes = cfg.ShroudTimer.MaxMinutes,
         LootEnabled = cfg.Loot.Enabled,
         LootMultiplier = cfg.Loot.LootMultiplier,
         XpEnabled = cfg.Xp.Enabled,
