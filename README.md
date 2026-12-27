@@ -1,6 +1,10 @@
 # friendshroud
 
-Server-only Kiln mod **Solo Penalty** (`solo-penalty`) for an Enshrouded dedicated server. It watches how many players are in game. While the count is solo (`1 .. MinPlayers-1`), it raises enemy combat factors and lowers loot and XP factors through `Kiln.Settings`. At 1 player, bosses deal 2x damage and have 4x health from the captured baseline. At 2 or more players, boss health returns to the baseline and bosses deal more damage from that baseline: `min(cap, 1 + step * (playerCount - 1))` with defaults `step = 0.15` and `cap = 2.0`. The solo boss multipliers and the group scale never stack. While exactly 1 player is in game, `shroudTimeFactor` is capped so the flame-base Shroud timer is at most 1 minute. At 0 players, and at 2 or more players, `shroudTimeFactor` goes back to the captured baseline. At 0 players every other managed setting also goes back to the baseline.
+Server-only [Kiln](https://github.com/frostdev-ops/kiln) mod **Solo Penalty** (`solo-penalty`) for an Enshrouded dedicated server.
+
+## About
+
+Solo Penalty watches how many players are in game. While the count is solo (`1 .. MinPlayers-1`), it raises enemy combat factors and lowers loot and XP factors through `Kiln.Settings`. At 1 player, bosses deal 2x damage and have 4x health from the captured baseline. At 2 or more players, boss health returns to the baseline and bosses deal more damage from that baseline: `min(cap, 1 + step * (playerCount - 1))` with defaults `step = 0.15` and `cap = 2.0`. The solo boss multipliers and the group scale never stack. While exactly 1 player is in game, `shroudTimeFactor` is capped so the flame-base Shroud timer is at most 1 minute. At 0 players, and at 2 or more players, `shroudTimeFactor` goes back to the captured baseline. At 0 players every other managed setting also goes back to the baseline.
 
 Vanilla clients can join (`side: server`, `clients: none`). The mod never calls `Settings.Save()`, so penalty values are not written into `enshrouded_server.json`.
 
@@ -56,3 +60,13 @@ Defaults live in `kiln/config/solo-penalty.json` (JSONC). Multipliers are relati
 ## Live checks still needed
 
 Kill XP may ignore `experienceCombatFactor`. Loot sources (corpse bags, chests, harvested/mined/chopped resources) may not all follow `resourceDropStackAmountFactor`. Those checks need the live dedicated server.
+
+## License
+
+MIT, see `LICENSE`.
+
+## Attribution
+
+Built on [Kiln](https://github.com/frostdev-ops/kiln), the mod framework and launcher for Enshrouded. Kiln is unofficial.
+
+Solo Penalty is unofficial and is not affiliated with or endorsed by Keen Games GmbH. Enshrouded is a trademark of Keen Games GmbH.
