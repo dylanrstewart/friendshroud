@@ -1,0 +1,10 @@
+bin/
+obj/
+.kiln-feed/
+*.nupkg
+*.kiln
+artifacts/
+TestResults/
+.vs/
+*.user
+*.DotSettings.user

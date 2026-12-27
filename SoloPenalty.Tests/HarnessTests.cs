@@ -1,0 +1,98 @@
+using Kiln;
+using Kiln.TestKit;
+using Xunit;
+
+namespace SoloPenalty.Tests;
+
+public sealed class HarnessTests
+{
+    [Fact]
+    public void Solo_and_group_chat_notices_follow_the_online_count()
+    {
+        using var kiln = new KilnHarness();
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        var ada = kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.Equal(1, kiln.Run(() => Players.Count));
+        Assert.True(HasNotice(kiln, "Solo penalty active"), kiln.DumpLogs());
+
+        var sentAfterSolo = kiln.Chat.Sent.Count;
+        var bob = kiln.Players.Join("Bob");
+        kiln.Step();
+        Assert.Equal(2, kiln.Run(() => Players.Count));
+        Assert.True(HasNotice(kiln, "Normal rates restored"), kiln.DumpLogs());
+
+        bob.Leave();
+        kiln.Step();
+        Assert.Equal(1, kiln.Run(() => Players.Count));
+        Assert.True(CountNotice(kiln, "Solo penalty active") >= 2, kiln.DumpLogs());
+
+        var sentBeforeEmpty = kiln.Chat.Sent.Count;
+        ada.Leave();
+        kiln.Step();
+        Assert.Equal(0, kiln.Run(() => Players.Count));
+        Assert.Equal(sentBeforeEmpty, kiln.Chat.Sent.Count);
+        Assert.True(sentAfterSolo < kiln.Chat.Sent.Count);
+    }
+
+    [Fact]
+    public void Config_edit_can_disable_the_penalty()
+    {
+        using var kiln = new KilnHarness();
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.True(HasNotice(kiln, "Solo penalty active"), kiln.DumpLogs());
+
+        var path = Path.Combine(kiln.ConfigDirectory, "solo-penalty.json");
+        Assert.True(File.Exists(path), path + "\n" + kiln.DumpLogs());
+        var text = File.ReadAllText(path);
+        Assert.Contains("\"enabled\": true", text);
+        File.WriteAllText(path, text.Replace("\"enabled\": true", "\"enabled\": false"));
+        kiln.Run(() => Config.Find("solo-penalty")!.Reload());
+        kiln.Step();
+        Assert.True(HasNotice(kiln, "Normal rates restored"), "config was:\n" + File.ReadAllText(path) + "\n" + kiln.DumpLogs());
+    }
+
+    [Fact]
+    public void MinPlayers_three_does_not_stack_when_the_second_player_joins()
+    {
+        using var kiln = new KilnHarness();
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        var path = Path.Combine(kiln.ConfigDirectory, "solo-penalty.json");
+        kiln.Step(); // config file is written on load
+        Assert.True(File.Exists(path), kiln.DumpLogs());
+        var original = File.ReadAllText(path);
+        Assert.Contains("\"minPlayers\": 2", original);
+        File.WriteAllText(path, original.Replace("\"minPlayers\": 2", "\"minPlayers\": 3"));
+        kiln.Run(() => Config.Find("solo-penalty")!.Reload());
+        kiln.Step();
+
+        kiln.Players.Join("Ada");
+        kiln.Step();
+        var soloAfterAda = CountNotice(kiln, "Solo penalty active");
+        Assert.True(soloAfterAda >= 1, kiln.DumpLogs());
+
+        kiln.Players.Join("Bob");
+        kiln.Step();
+        Assert.Equal(2, kiln.Run(() => Players.Count));
+        Assert.Equal(soloAfterAda, CountNotice(kiln, "Solo penalty active"));
+        Assert.Equal(0, CountNotice(kiln, "Normal rates restored"));
+    }
+
+    private static bool HasNotice(KilnHarness kiln, string text) =>
+        kiln.Chat.Sent.Any(l => l.Text.Contains(text, StringComparison.Ordinal))
+        || kiln.HasLog(text, "solo-penalty");
+
+    private static int CountNotice(KilnHarness kiln, string text) =>
+        kiln.Chat.Sent.Count(l => l.Text.Contains(text, StringComparison.Ordinal));
+}
