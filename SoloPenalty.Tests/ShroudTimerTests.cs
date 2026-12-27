@@ -13,11 +13,12 @@ public sealed class ShroudTimerTests
     }
 
     [Fact]
-    public void Cap_applies_only_while_someone_is_online()
+    public void Cap_applies_only_at_exactly_one_player()
     {
         var cfg = new ConfigSnapshot();
         Assert.Equal(60.0 / 1440.0, PenaltyMath.ShroudTimeFactorTarget(1, cfg, 1.0), 8);
-        Assert.Equal(60.0 / 1440.0, PenaltyMath.ShroudTimeFactorTarget(4, cfg, 1.0), 8);
+        Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(2, cfg, 1.0), 8);
+        Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(4, cfg, 1.0), 8);
         Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(0, cfg, 1.0), 8);
     }
 
@@ -29,7 +30,7 @@ public sealed class ShroudTimerTests
     }
 
     [Fact]
-    public void Online_players_get_the_capped_factor_and_an_empty_server_restores_baseline()
+    public void One_player_gets_the_capped_factor_and_zero_or_two_restore_baseline()
     {
         var world = World();
         var dir = NewDir();
@@ -44,9 +45,21 @@ public sealed class ShroudTimerTests
         Assert.Equal(60.0 / 1440.0, journal.Applied["shroudTimeFactor"], 8);
 
         Assert.True(applier.TrySync(2, cfg));
+        Assert.Equal(1.0, world["shroudTimeFactor"], 8);
+
+        Assert.True(applier.TrySync(1, cfg));
         Assert.Equal(60.0 / 1440.0, world["shroudTimeFactor"], 8);
 
         Assert.True(applier.TrySync(0, cfg));
+        Assert.Equal(1.0, world["shroudTimeFactor"], 8);
+    }
+
+    [Fact]
+    public void Two_players_leave_the_baseline_uncapped()
+    {
+        var world = World();
+        var applier = new PenaltyApplier(world, NewDir(), _ => { }, _ => { });
+        Assert.True(applier.TrySync(2, new ConfigSnapshot()));
         Assert.Equal(1.0, world["shroudTimeFactor"], 8);
     }
 
@@ -59,6 +72,19 @@ public sealed class ShroudTimerTests
         Assert.True(applier.TrySync(1, new ConfigSnapshot()));
         world.SetRaw("shroudTimeFactor", 1.5);
         Assert.True(applier.TrySync(0, new ConfigSnapshot()));
+        Assert.Equal(1.5, world["shroudTimeFactor"], 8);
+        Assert.Contains(logs, l => l.Contains("shroudTimeFactor") && l.Contains("someone else"));
+    }
+
+    [Fact]
+    public void Restore_at_two_players_leaves_a_shroud_factor_someone_else_changed()
+    {
+        var world = World();
+        var logs = new List<string>();
+        var applier = new PenaltyApplier(world, NewDir(), logs.Add, logs.Add);
+        Assert.True(applier.TrySync(1, new ConfigSnapshot()));
+        world.SetRaw("shroudTimeFactor", 1.5);
+        Assert.True(applier.TrySync(2, new ConfigSnapshot()));
         Assert.Equal(1.5, world["shroudTimeFactor"], 8);
         Assert.Contains(logs, l => l.Contains("shroudTimeFactor") && l.Contains("someone else"));
     }

@@ -47,7 +47,7 @@ public sealed class GroupBossDamageSection
 
 public sealed class ShroudTimerSection
 {
-    [Comment("When true, cap shroudTimeFactor while at least one player is in game. The setting is a factor, not minutes.")]
+    [Comment("When true, cap shroudTimeFactor while exactly 1 player is in game. At 0 or 2+ players the captured baseline is restored. The setting is a factor, not minutes.")]
     public bool Enabled { get; set; } = true;
     [Comment("Maximum Shroud time in minutes. Default 1. Converted to a shroudTimeFactor using the documented flame-base seconds."), Range(0.25, 30, SoftMax = true)]
     public double MaxMinutes { get; set; } = 1.0;

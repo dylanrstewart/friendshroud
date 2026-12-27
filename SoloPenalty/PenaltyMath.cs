@@ -78,11 +78,12 @@ public static class PenaltyMath
     }
 
     /// <summary>
-    /// While anyone is online, cap the captured baseline. Never raise a baseline that is already shorter.
+    /// At exactly 1 player, cap the captured baseline. At 0 or 2+ players, restore the baseline.
+    /// Never raise a baseline that is already shorter.
     /// </summary>
     public static double ShroudTimeFactorTarget(int playerCount, ConfigSnapshot cfg, double baseline, int unscaledSecondsAtMaxFlame = VanillaUnscaledShroudSecondsAtMaxFlame)
     {
-        if (!cfg.Enabled || !cfg.ShroudTimerEnabled || playerCount < 1) return baseline;
+        if (!cfg.Enabled || !cfg.ShroudTimerEnabled || playerCount != 1) return baseline;
         var cap = ShroudTimeFactorForMinutes(cfg.ShroudTimerMaxMinutes, unscaledSecondsAtMaxFlame);
         return Math.Min(baseline, cap);
     }

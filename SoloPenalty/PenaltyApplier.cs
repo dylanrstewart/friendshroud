@@ -124,7 +124,7 @@ public sealed class PenaltyApplier
             // still has to drop our journal record, even when no write is needed.
             work.Add((PenaltyMath.ShroudTimeSetting, 0));
         }
-        else if (cfg.Enabled && cfg.ShroudTimerEnabled && playerCount >= 1)
+        else if (cfg.Enabled && cfg.ShroudTimerEnabled && playerCount == 1)
         {
             WarnMissing(PenaltyMath.ShroudTimeSetting);
         }
