@@ -14,7 +14,7 @@ public sealed class CatchUpTrackerTests
     {
         var tracker = new CatchUpTracker(NewDir());
         Assert.Null(tracker.SeenLevel(Ada));
-        Assert.Equal(0, tracker.HighestLevel);
+        Assert.Equal(CatchUpRecord.StartingHighestLevel, tracker.HighestLevel);
     }
 
     [Fact]
@@ -77,14 +77,40 @@ public sealed class CatchUpTrackerTests
     }
 
     [Fact]
-    public void Highest_comes_from_seen_players_only()
+    public void Highest_starts_at_six_until_a_higher_player_is_seen()
     {
-        var tracker = new CatchUpTracker(NewDir());
-        tracker.OnLogin(Ada, 6);
-        tracker.OnLogin(Bob, 4);
+        var dir = NewDir();
+        var tracker = new CatchUpTracker(dir);
         Assert.Equal(6, tracker.HighestLevel);
-        Assert.Null(tracker.SeenLevel(Cara));
-        Assert.True(CatchUpMath.IsBehind(4, tracker.HighestLevel));
+        Assert.Equal(CatchUpNotice.None, tracker.OnLogin(Ada, 6));
+        Assert.True(CatchUpMath.IsHighestRecorded(6, tracker.HighestLevel));
+        Assert.Equal(CatchUpNotice.None, tracker.OnLogin(Bob, 5));
+        Assert.False(tracker.ShouldGrant(Bob, 5, withheld: false, questSource: false, amount: 40));
+        Assert.Equal(CatchUpNotice.Receiving, tracker.OnLogin(Cara, 4));
+        Assert.True(tracker.ShouldGrant(Cara, 4, withheld: false, questSource: false, amount: 40));
+        Assert.Equal(6, tracker.HighestLevel);
+
+        tracker.OnLogin(Ada, 7);
+        Assert.Equal(7, tracker.HighestLevel);
+        tracker.OnLogin(Bob, 4);
+        Assert.Equal(7, tracker.HighestLevel);
+
+        var reloaded = new CatchUpTracker(dir);
+        Assert.Equal(7, reloaded.HighestLevel);
+    }
+
+    [Fact]
+    public void Saved_file_with_no_higher_level_still_starts_at_six()
+    {
+        var dir = NewDir();
+        File.WriteAllText(CatchUpRecord.PathFor(dir), """
+            { "highestLevel": 3, "players": [ { "characterId": "", "steamId": 1, "name": "Ada", "level": 3 } ] }
+            """);
+        var tracker = new CatchUpTracker(dir);
+        Assert.Equal(6, tracker.HighestLevel);
+        Assert.Equal(3, tracker.SeenLevel(Ada));
+        Assert.True(CatchUpMath.IsBehind(3, tracker.HighestLevel));
+        Assert.False(CatchUpMath.IsHighestRecorded(3, tracker.HighestLevel));
     }
 
     [Fact]

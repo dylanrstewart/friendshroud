@@ -10,6 +10,7 @@ public sealed class HarnessTests
     public void Solo_and_group_chat_notices_follow_the_online_count()
     {
         using var kiln = new KilnHarness();
+        SeedLevel(kiln, "Ada", 6);
         var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
         kiln.Step();
         Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
@@ -42,6 +43,7 @@ public sealed class HarnessTests
     public void Config_edit_can_disable_the_penalty()
     {
         using var kiln = new KilnHarness();
+        SeedLevel(kiln, "Ada", 6);
         var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
         kiln.Step();
         Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
@@ -67,6 +69,7 @@ public sealed class HarnessTests
     public void MinPlayers_three_does_not_stack_when_the_second_player_joins()
     {
         using var kiln = new KilnHarness();
+        SeedLevel(kiln, "Ada", 6);
         var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
         kiln.Step();
         Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
@@ -197,6 +200,49 @@ public sealed class HarnessTests
         kiln.Step();
         Assert.Equal(0, CountNotice(kiln, "Solo penalty active"));
         Assert.DoesNotContain(ada.Chat, line => line.Text.Contains("catch-up XP", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Solo_player_at_starting_highest_six_gets_the_solo_penalty()
+    {
+        using var kiln = new KilnHarness();
+        SeedLevel(kiln, "Ada", 6);
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.True(HasNotice(kiln, "Solo penalty active"), kiln.DumpLogs());
+    }
+
+    [Fact]
+    public void Solo_player_more_than_one_below_starting_six_does_not_get_the_solo_penalty()
+    {
+        using var kiln = new KilnHarness();
+        SeedLevel(kiln, "Ada", 4);
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.Equal(0, CountNotice(kiln, "Solo penalty active"));
+        Assert.False(HasNotice(kiln, "Solo penalty active"), kiln.DumpLogs());
+    }
+
+    private static void SeedLevel(KilnHarness kiln, string name, int level)
+    {
+        var data = Path.Combine(kiln.DataDirectory, "solo-penalty");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(CatchUpRecord.PathFor(data), $$"""
+            {
+              "highestLevel": 6,
+              "players": [
+                { "characterId": "", "steamId": 0, "name": "{{name}}", "level": {{level}} }
+              ]
+            }
+            """);
     }
 
     private static bool HasNotice(KilnHarness kiln, string text) =>

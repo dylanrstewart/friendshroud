@@ -8,6 +8,9 @@ public sealed class CatchUpRecord
 {
     public const string FileName = "catch-up-levels.json";
 
+    /// <summary>Highest recorded level starts here until a higher player is seen.</summary>
+    public const int StartingHighestLevel = 6;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -15,7 +18,7 @@ public sealed class CatchUpRecord
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
     };
 
-    public int HighestLevel { get; set; }
+    public int HighestLevel { get; set; } = StartingHighestLevel;
     public List<CatchUpPlayerRecord> Players { get; set; } = [];
 
     public static string PathFor(string dataDirectory) => Path.Combine(dataDirectory, FileName);
@@ -23,7 +26,12 @@ public sealed class CatchUpRecord
     public static CatchUpRecord Load(string dataDirectory)
     {
         var path = PathFor(dataDirectory);
-        if (!File.Exists(path)) return new CatchUpRecord();
+        if (!File.Exists(path))
+        {
+            var fresh = new CatchUpRecord();
+            fresh.RecomputeHighest();
+            return fresh;
+        }
         try
         {
             var json = File.ReadAllText(path);
@@ -34,7 +42,9 @@ public sealed class CatchUpRecord
         }
         catch (Exception)
         {
-            return new CatchUpRecord();
+            var fresh = new CatchUpRecord();
+            fresh.RecomputeHighest();
+            return fresh;
         }
     }
 
@@ -88,7 +98,7 @@ public sealed class CatchUpRecord
 
     public void RecomputeHighest()
     {
-        var highest = 0;
+        var highest = StartingHighestLevel;
         foreach (var player in Players)
         {
             if (player.Level > highest) highest = player.Level;

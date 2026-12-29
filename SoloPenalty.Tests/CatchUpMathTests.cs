@@ -49,7 +49,9 @@ public sealed class CatchUpMathTests
     [InlineData(10, 10, true)]
     [InlineData(9, 10, false)]
     [InlineData(8, 10, false)]
-    [InlineData(null, 0, true)]
+    [InlineData(6, 6, true)]
+    [InlineData(5, 6, false)]
+    [InlineData(null, 6, false)]
     [InlineData(null, 10, false)]
     public void Highest_recorded_requires_a_known_level_once_someone_has_been_seen(int? player, int highest, bool isHighest) =>
         Assert.Equal(isHighest, CatchUpMath.IsHighestRecorded(player, highest));

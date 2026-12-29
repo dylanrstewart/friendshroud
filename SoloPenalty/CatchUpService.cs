@@ -34,9 +34,7 @@ public sealed class CatchUpService
     public bool SoloPlayerIsHighest()
     {
         if (!Players.Available || Players.Count != 1) return false;
-        var highest = _tracker.HighestLevel;
-        if (highest <= 0) return true;
-        return CatchUpMath.IsHighestRecorded(TrySoloPlayerLevel(), highest);
+        return CatchUpMath.IsHighestRecorded(TrySoloPlayerLevel(), _tracker.HighestLevel);
     }
 
     public int? TrySoloPlayerLevel()
