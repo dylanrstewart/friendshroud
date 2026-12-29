@@ -114,6 +114,37 @@ public sealed class HarnessTests
         Assert.Contains("\"bossHealthMultiplier\": 1.5", kept);
     }
 
+    [Fact]
+    public void Catch_up_record_survives_mod_load_and_offline_join_sends_no_catch_up_tell()
+    {
+        using var kiln = new KilnHarness();
+        var data = Path.Combine(kiln.DataDirectory, "solo-penalty");
+        Directory.CreateDirectory(data);
+        var path = CatchUpRecord.PathFor(data);
+        File.WriteAllText(path, """
+            {
+              "highestLevel": 20,
+              "players": [
+                { "characterId": "", "steamId": 1, "name": "Ada", "level": 20 },
+                { "characterId": "", "steamId": 2, "name": "Bob", "level": 10 }
+              ]
+            }
+            """);
+
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        var ada = kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.DoesNotContain(ada.Chat, line => line.Text.Contains("catch-up XP", StringComparison.OrdinalIgnoreCase));
+        Assert.True(File.Exists(path), kiln.DumpLogs());
+        var saved = File.ReadAllText(path);
+        Assert.Contains("Ada", saved);
+        Assert.Contains("Bob", saved);
+        Assert.True(kiln.HasLog("kiln.progression", "solo-penalty") || kiln.HasLog("catch-up XP is off", "solo-penalty"), kiln.DumpLogs());
+    }
+
     private static bool HasNotice(KilnHarness kiln, string text) =>
         kiln.Chat.Sent.Any(l => l.Text.Contains(text, StringComparison.Ordinal))
         || kiln.HasLog(text, "solo-penalty");

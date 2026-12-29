@@ -11,6 +11,7 @@ public sealed class SoloPenaltyMod : Mod
     private ConfigFile? _cfgFile;
     private readonly SoloStateMachine _machine = new();
     private PenaltyApplier? _applier;
+    private CatchUpService? _catchUp;
     private IWorldSettings _settings = new KilnWorldSettings();
     private bool _worldLive;
     private bool _journalRecovered;
@@ -31,10 +32,12 @@ public sealed class SoloPenaltyMod : Mod
         _cfgFile = _cfg;
 
         _applier = new PenaltyApplier(_settings, Context.DataDirectory, Log.Info, Log.Warn);
+        _catchUp = new CatchUpService(Context.DataDirectory, Log.Info, Log.Warn);
 
         if (Players.Available)
         {
             Players.Joined += OnPlayerJoined;
+            Players.JoinedOrPresent += OnPlayerJoinedOrPresent;
             Players.Left += OnPlayerLeft;
         }
         Context.Tick.Pre += OnPre;
@@ -48,6 +51,7 @@ public sealed class SoloPenaltyMod : Mod
         if (Players.Available)
         {
             Players.Joined -= OnPlayerJoined;
+            Players.JoinedOrPresent -= OnPlayerJoinedOrPresent;
             Players.Left -= OnPlayerLeft;
         }
         if (_cfg is not null) _cfg.Changed -= OnConfigChanged;
@@ -75,7 +79,19 @@ public sealed class SoloPenaltyMod : Mod
 
     private void OnPlayerJoined(Player player) => TryEvaluate("joined");
 
-    private void OnPlayerLeft(Player player) => TryEvaluate("left");
+    private void OnPlayerJoinedOrPresent(Player player) => _catchUp?.OnJoined(player);
+
+    private void OnPlayerLeft(Player player)
+    {
+        _catchUp?.OnLeft(player);
+        TryEvaluate("left");
+    }
+
+    [Subscribe]
+    private void OnExperienceGained(PlayerExperienceGainedEvent e) => _catchUp?.OnExperienceGained(e);
+
+    [Subscribe]
+    private void OnLevelChanged(PlayerLevelChangedEvent e) => _catchUp?.OnLevelChanged(e);
 
     private void OnConfigChanged(ConfigChangedEvent e)
     {
@@ -98,10 +114,14 @@ public sealed class SoloPenaltyMod : Mod
             if (_graceMs >= graceSeconds * 1000.0)
             {
                 _graceArmed = false;
+                _catchUp?.Tick();
                 TryEvaluate("grace");
                 return;
             }
         }
+
+        _catchUp?.Tick();
+        if (pollDue) _catchUp?.ObserveOnlinePlayers();
 
         if (!_journalRecovered || (_applier?.PendingRestore ?? false) || !_worldLive || NeedsReadyWait() || pollDue)
             TryEvaluate(pollDue ? "poll" : "tick");
@@ -232,7 +252,8 @@ public sealed class SoloPenaltyMod : Mod
         var cfg = _cfg is null ? new ConfigSnapshot() : Snapshot();
         var count = Players.Available ? Players.Count : -1;
         var group = count >= 2 ? PenaltyMath.BossDamageMultiplier(count, cfg) : 1.0;
-        c.Reply($"solo-penalty: enabled={cfg.Enabled} penalized={_machine.Penalized} players={count} minPlayers={cfg.MinPlayers} bossDamageScale={group:0.###}");
+        var highest = _catchUp?.Tracker.HighestLevel ?? 0;
+        c.Reply($"solo-penalty: enabled={cfg.Enabled} penalized={_machine.Penalized} players={count} minPlayers={cfg.MinPlayers} bossDamageScale={group:0.###} catchUpHighest={highest}");
         if (!_settings.Available)
         {
             c.Reply("kiln.settings is unavailable");

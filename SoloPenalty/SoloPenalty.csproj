@@ -2,8 +2,8 @@
   <PropertyGroup>
     <KilnModId>solo-penalty</KilnModId>
     <KilnModName>Solo Penalty</KilnModName>
-    <Version>0.4.0</Version>
-    <Description>Penalizes solo play, scales boss damage with the online player count, and caps Shroud time at 1 minute while exactly 1 player is online.</Description>
+    <Version>0.5.0</Version>
+    <Description>Penalizes solo play, scales boss damage with the online player count, caps Shroud time at 1 minute while exactly 1 player is online, and grants catch-up XP to players more than 1 level behind.</Description>
     <Authors>Dylan Stewart</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/dylanrstewart/friendshroud</PackageProjectUrl>

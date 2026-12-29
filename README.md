@@ -6,6 +6,8 @@ Server-only [Kiln](https://github.com/frostdev-ops/kiln) mod **Solo Penalty** (`
 
 Solo Penalty watches how many players are in game. While the count is solo (`1 .. MinPlayers-1`), it raises enemy combat factors and lowers loot and XP factors through `Kiln.Settings`. At 1 player, bosses deal 2x damage and have 4x health from the captured baseline. At 2 or more players, boss health returns to the baseline and bosses deal more damage from that baseline: `min(cap, 1 + step * (playerCount - 1))` with defaults `step = 0.15` and `cap = 2.0`. The solo boss multipliers and the group scale never stack. While exactly 1 player is in game, `shroudTimeFactor` is capped so the flame-base Shroud timer is at most 1 minute. At 0 players, and at 2 or more players, `shroudTimeFactor` goes back to the captured baseline. At 0 players every other managed setting also goes back to the baseline.
 
+A player more than 1 level behind the highest level this mod has recorded gets double XP. Quest XP is not doubled. The extra amount is granted with `Progression.AddExperience` (`sendEvent: false`). Catch-up does not raise the world XP factors. While the solo penalty is on, the game pays the reduced amount and catch-up grants that same amount again, so a lagging solo player lands near the normal rate. In a group, a lagging player gets double the normal rate. Seen levels and the highest level are saved in `kiln/data/solo-penalty/catch-up-levels.json`, so logoff does not reset them. A player who has never been online since recording started is unknown until they join. On login, a lagging player is told they are receiving catch-up XP. When they catch up, they are told they are no longer receiving it. There is no notice on each XP grant.
+
 Vanilla clients can join (`side: server`, `clients: none`). The mod never calls `Settings.Save()`, so penalty values are not written into `enshrouded_server.json`.
 
 ## Requirements
@@ -31,13 +33,13 @@ dotnet test SoloPenalty.Tests/SoloPenalty.Tests.csproj -c Release
 dotnet build SoloPenalty/SoloPenalty.csproj -c Release -t:KilnPack
 ```
 
-The Release output folder is the mod folder (`SoloPenalty.dll` + generated `kiln.mod.json`). `KilnPack` writes `solo-penalty-0.4.0.kiln` next to that output.
+The Release output folder is the mod folder (`SoloPenalty.dll` + generated `kiln.mod.json`). `KilnPack` writes `solo-penalty-0.5.0.kiln` next to that output.
 
-Offline tests cover the state machine, multiplier math, journal restore, and chat notices. `kiln.settings` has no TestKit fake, so real setting changes need a live server.
+Offline tests cover the state machine, multiplier math, journal restore, catch-up level records, quest skip, catch-up notices, and chat notices. `kiln.settings` and `kiln.progression` have no TestKit fake, so real setting changes and live XP grants need a live server.
 
 ## Install on a server
 
-Copy the Release output folder to `<server>/kiln/mods/solo-penalty/`, or drop `solo-penalty-0.4.0.kiln` into `<server>/kiln/mods/`. Kiln writes `kiln/config/solo-penalty.json` on first load. An existing `solo-penalty.json` keeps the values already in that file, including the old 1.5 boss multipliers.
+Copy the Release output folder to `<server>/kiln/mods/solo-penalty/`, or drop `solo-penalty-0.5.0.kiln` into `<server>/kiln/mods/`. Kiln writes `kiln/config/solo-penalty.json` on first load. An existing `solo-penalty.json` keeps the values already in that file, including the old 1.5 boss multipliers.
 
 Hot reload after replacing files:
 
@@ -59,7 +61,7 @@ Defaults live in `kiln/config/solo-penalty.json` (JSONC). Multipliers are relati
 
 ## Live checks still needed
 
-Kill XP may ignore `experienceCombatFactor`. Loot sources (corpse bags, chests, harvested/mined/chopped resources) may not all follow `resourceDropStackAmountFactor`. Those checks need the live dedicated server.
+Kill XP may ignore `experienceCombatFactor`. Loot sources (corpse bags, chests, harvested/mined/chopped resources) may not all follow `resourceDropStackAmountFactor`. Catch-up needs `kiln.progression`, `players.xp_gained`, a finished quest labeled `ExperienceSource.Quest`, and text chat on so `Chat.Tell` reaches a vanilla client. Those checks need the live dedicated server.
 
 ## License
 
