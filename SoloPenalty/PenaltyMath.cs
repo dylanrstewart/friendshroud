@@ -29,17 +29,21 @@ public static class PenaltyMath
         return Math.Min(cap, raw);
     }
 
-    public static bool IsSolo(int playerCount, ConfigSnapshot cfg) =>
-        cfg.Enabled && playerCount >= 1 && playerCount < cfg.MinPlayers;
+    /// <summary>
+    /// Solo penalty applies only with exactly 1 player online, and only when that player is the
+    /// highest level recorded on the server. A player below that highest level is not penalized.
+    /// </summary>
+    public static bool IsSolo(int playerCount, ConfigSnapshot cfg, bool soloPlayerIsHighest = true) =>
+        cfg.Enabled && playerCount == 1 && soloPlayerIsHighest;
 
     /// <summary>
     /// Target multiplier for each setting this mod may change at <paramref name="playerCount"/>.
     /// 1.0 means restore the captured baseline. Boss damage uses the solo penalty only at 1 player,
     /// and the group scale only at 2 or more.
     /// </summary>
-    public static IReadOnlyList<(string Name, double Multiplier)> TargetMultipliers(int playerCount, ConfigSnapshot cfg)
+    public static IReadOnlyList<(string Name, double Multiplier)> TargetMultipliers(int playerCount, ConfigSnapshot cfg, bool soloPlayerIsHighest = true)
     {
-        var solo = IsSolo(playerCount, cfg);
+        var solo = IsSolo(playerCount, cfg, soloPlayerIsHighest);
         var list = new List<(string, double)>();
 
         if (cfg.CombatEnabled)
@@ -81,18 +85,18 @@ public static class PenaltyMath
     /// At exactly 1 player, cap the captured baseline. At 0 or 2+ players, restore the baseline.
     /// Never raise a baseline that is already shorter.
     /// </summary>
-    public static double ShroudTimeFactorTarget(int playerCount, ConfigSnapshot cfg, double baseline, int unscaledSecondsAtMaxFlame = VanillaUnscaledShroudSecondsAtMaxFlame)
+    public static double ShroudTimeFactorTarget(int playerCount, ConfigSnapshot cfg, double baseline, int unscaledSecondsAtMaxFlame = VanillaUnscaledShroudSecondsAtMaxFlame, bool soloPlayerIsHighest = true)
     {
-        if (!cfg.Enabled || !cfg.ShroudTimerEnabled || playerCount != 1) return baseline;
+        if (!IsSolo(playerCount, cfg, soloPlayerIsHighest) || !cfg.ShroudTimerEnabled) return baseline;
         var cap = ShroudTimeFactorForMinutes(cfg.ShroudTimerMaxMinutes, unscaledSecondsAtMaxFlame);
         return Math.Min(baseline, cap);
     }
 
-    public static double BossDamageMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null)
+    public static double BossDamageMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null, bool soloPlayerIsHighest = true)
     {
         if (!cfg.Enabled || playerCount <= 0) return 1.0;
 
-        var isSolo = solo ?? IsSolo(playerCount, cfg);
+        var isSolo = solo ?? IsSolo(playerCount, cfg, soloPlayerIsHighest);
         if (playerCount == 1)
         {
             if (isSolo && cfg.CombatEnabled && cfg.IncludeBosses)
@@ -107,13 +111,13 @@ public static class PenaltyMath
     }
 
     /// <summary>
-    /// Solo boss health applies only at 1 player. At 2 or more the captured baseline is restored,
-    /// even if MinPlayers still treats the count as solo for regular enemies.
+    /// Solo boss health applies only at 1 player who is the highest recorded level.
+    /// At 2 or more the captured baseline is restored.
     /// </summary>
-    public static double BossHealthMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null)
+    public static double BossHealthMultiplier(int playerCount, ConfigSnapshot cfg, bool? solo = null, bool soloPlayerIsHighest = true)
     {
         if (!cfg.Enabled || playerCount != 1) return 1.0;
-        var isSolo = solo ?? IsSolo(playerCount, cfg);
+        var isSolo = solo ?? IsSolo(playerCount, cfg, soloPlayerIsHighest);
         if (isSolo && cfg.CombatEnabled && cfg.IncludeBosses)
             return cfg.BossHealthMultiplier;
         return 1.0;

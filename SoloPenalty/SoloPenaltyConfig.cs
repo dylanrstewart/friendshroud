@@ -7,7 +7,7 @@ public sealed class SoloPenaltyConfig
     [Comment("Master switch. false = never penalize.")]
     public bool Enabled { get; set; } = true;
 
-    [Comment("Penalty applies while 1..MinPlayers-1 players are in game."), Range(2, 16)]
+    [Comment("Kept so an existing config still loads. Solo penalty now applies only with exactly 1 player online, and only when that player is the highest level recorded on the server."), Range(2, 16)]
     public int MinPlayers { get; set; } = 2;
 
     [Comment("Seconds to wait before penalizing after the count drops (0 = immediately)."), Range(0, 600)]

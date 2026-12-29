@@ -11,12 +11,14 @@ public sealed class SoloPenaltyMod : Mod
     private ConfigFile? _cfgFile;
     private readonly SoloStateMachine _machine = new();
     private PenaltyApplier? _applier;
+    private CatchUpService? _catchUp;
     private IWorldSettings _settings = new KilnWorldSettings();
     private bool _worldLive;
     private bool _journalRecovered;
     private bool _settingsUnavailableLogged;
     private bool _playersUnavailableLogged;
     private int _lastEvaluatedCount = -1;
+    private bool? _lastSoloIsHighest;
     private double _pollMs;
     private double _graceMs;
     private bool _graceArmed;
@@ -31,10 +33,12 @@ public sealed class SoloPenaltyMod : Mod
         _cfgFile = _cfg;
 
         _applier = new PenaltyApplier(_settings, Context.DataDirectory, Log.Info, Log.Warn);
+        _catchUp = new CatchUpService(Context.DataDirectory, Log.Info, Log.Warn);
 
         if (Players.Available)
         {
             Players.Joined += OnPlayerJoined;
+            Players.JoinedOrPresent += OnPlayerJoinedOrPresent;
             Players.Left += OnPlayerLeft;
         }
         Context.Tick.Pre += OnPre;
@@ -48,6 +52,7 @@ public sealed class SoloPenaltyMod : Mod
         if (Players.Available)
         {
             Players.Joined -= OnPlayerJoined;
+            Players.JoinedOrPresent -= OnPlayerJoinedOrPresent;
             Players.Left -= OnPlayerLeft;
         }
         if (_cfg is not null) _cfg.Changed -= OnConfigChanged;
@@ -75,7 +80,23 @@ public sealed class SoloPenaltyMod : Mod
 
     private void OnPlayerJoined(Player player) => TryEvaluate("joined");
 
-    private void OnPlayerLeft(Player player) => TryEvaluate("left");
+    private void OnPlayerJoinedOrPresent(Player player) => _catchUp?.OnJoined(player);
+
+    private void OnPlayerLeft(Player player)
+    {
+        _catchUp?.OnLeft(player);
+        TryEvaluate("left");
+    }
+
+    [Subscribe]
+    private void OnExperienceGained(PlayerExperienceGainedEvent e) => _catchUp?.OnExperienceGained(e);
+
+    [Subscribe]
+    private void OnLevelChanged(PlayerLevelChangedEvent e)
+    {
+        _catchUp?.OnLevelChanged(e);
+        TryEvaluate("level");
+    }
 
     private void OnConfigChanged(ConfigChangedEvent e)
     {
@@ -98,12 +119,17 @@ public sealed class SoloPenaltyMod : Mod
             if (_graceMs >= graceSeconds * 1000.0)
             {
                 _graceArmed = false;
+                _catchUp?.Tick();
                 TryEvaluate("grace");
                 return;
             }
         }
 
-        if (!_journalRecovered || (_applier?.PendingRestore ?? false) || !_worldLive || NeedsReadyWait() || pollDue)
+        _catchUp?.Tick();
+        if (pollDue) _catchUp?.ObserveOnlinePlayers();
+
+        var soloOnline = Players.Available && Players.Count == 1;
+        if (!_journalRecovered || (_applier?.PendingRestore ?? false) || !_worldLive || NeedsReadyWait() || pollDue || soloOnline)
             TryEvaluate(pollDue ? "poll" : "tick");
     }
 
@@ -134,7 +160,7 @@ public sealed class SoloPenaltyMod : Mod
 
         if (_applier.PendingRestore)
         {
-            if (!_applier.TrySync(Players.Available ? Players.Count : 0, Snapshot())) return;
+            if (!_applier.TrySync(Players.Available ? Players.Count : 0, Snapshot(), SoloPlayerIsHighest())) return;
             if (!_applier.HasOverrides) _machine.Reset();
         }
 
@@ -154,9 +180,10 @@ public sealed class SoloPenaltyMod : Mod
         if (_configDirty)
             _configDirty = false;
 
-        if (reason == "poll" && count == _lastEvaluatedCount && !_graceArmed && !_configDirty) return;
+        var soloIsHighest = SoloPlayerIsHighest();
+        if (reason == "poll" && count == _lastEvaluatedCount && soloIsHighest == _lastSoloIsHighest && !_graceArmed && !_configDirty) return;
 
-        var wantPenalty = PenaltyMath.IsSolo(count, cfg);
+        var wantPenalty = PenaltyMath.IsSolo(count, cfg, soloIsHighest);
         if (wantPenalty && !_machine.Penalized && cfg.GraceSeconds > 0 && reason != "grace")
         {
             if (!_graceArmed)
@@ -178,8 +205,9 @@ public sealed class SoloPenaltyMod : Mod
                 ShroudTimerEnabled = cfg.ShroudTimerEnabled,
                 ShroudTimerMaxMinutes = cfg.ShroudTimerMaxMinutes,
             };
-            if (!_applier.TrySync(count, hold)) return;
+            if (!_applier.TrySync(count, hold, soloIsHighest)) return;
             _lastEvaluatedCount = count;
+            _lastSoloIsHighest = soloIsHighest;
             return;
         }
         if (!wantPenalty)
@@ -188,10 +216,11 @@ public sealed class SoloPenaltyMod : Mod
             _graceMs = 0;
         }
 
-        var transition = _machine.Evaluate(count, cfg);
+        var transition = _machine.Evaluate(count, cfg, soloIsHighest);
         _lastEvaluatedCount = count;
+        _lastSoloIsHighest = soloIsHighest;
 
-        if (!_applier.TrySync(count, cfg))
+        if (!_applier.TrySync(count, cfg, soloIsHighest))
         {
             if (transition == PenaltyTransition.EnterPenalty) _machine.Reset();
             else if (transition is PenaltyTransition.LeavePenalty or PenaltyTransition.LeavePenaltySilent)
@@ -215,6 +244,8 @@ public sealed class SoloPenaltyMod : Mod
 
     private bool NeedsReadyWait() => _settings.Available && !_settings.Ready;
 
+    private bool SoloPlayerIsHighest() => _catchUp?.SoloPlayerIsHighest() ?? true;
+
     private ConfigSnapshot Snapshot() => ConfigSnapshot.From(_cfg!.Value);
 
     private void Announce(string text, ConfigSnapshot cfg, bool broadcast)
@@ -232,7 +263,8 @@ public sealed class SoloPenaltyMod : Mod
         var cfg = _cfg is null ? new ConfigSnapshot() : Snapshot();
         var count = Players.Available ? Players.Count : -1;
         var group = count >= 2 ? PenaltyMath.BossDamageMultiplier(count, cfg) : 1.0;
-        c.Reply($"solo-penalty: enabled={cfg.Enabled} penalized={_machine.Penalized} players={count} minPlayers={cfg.MinPlayers} bossDamageScale={group:0.###}");
+        var highest = _catchUp?.Tracker.HighestLevel ?? 0;
+        c.Reply($"solo-penalty: enabled={cfg.Enabled} penalized={_machine.Penalized} players={count} minPlayers={cfg.MinPlayers} bossDamageScale={group:0.###} catchUpHighest={highest}");
         if (!_settings.Available)
         {
             c.Reply("kiln.settings is unavailable");

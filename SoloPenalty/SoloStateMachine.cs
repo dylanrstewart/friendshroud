@@ -19,11 +19,12 @@ public sealed class SoloStateMachine
 
     /// <summary>
     /// Compare the wanted state with <see cref="Penalized"/> and act only when they differ.
-    /// Solo is <c>1 &lt;= count &lt; minPlayers</c> while enabled. Empty and group are Normal.
+    /// Solo penalty applies only with exactly 1 player who is the highest recorded level.
+    /// Empty, group, and a solo player below that highest level are Normal.
     /// </summary>
-    public PenaltyTransition Evaluate(int onlineCount, ConfigSnapshot cfg)
+    public PenaltyTransition Evaluate(int onlineCount, ConfigSnapshot cfg, bool soloPlayerIsHighest = true)
     {
-        var wantPenalty = cfg.Enabled && onlineCount >= 1 && onlineCount < cfg.MinPlayers;
+        var wantPenalty = PenaltyMath.IsSolo(onlineCount, cfg, soloPlayerIsHighest);
         if (wantPenalty == Penalized) return PenaltyTransition.None;
         if (wantPenalty)
         {

@@ -135,8 +135,8 @@ public sealed class GroupBossDamageTests
         Assert.True(applier.TrySync(2, cfg));
         Assert.Equal(1.0, world["bossHealthFactor"], 5);
         Assert.Equal(1.15, world["bossDamageFactor"], 5);
-        Assert.Equal(1.5, world["enemyDamageFactor"], 5);
-        Assert.Equal(1.5, world["enemyHealthFactor"], 5);
+        Assert.Equal(1.0, world["enemyDamageFactor"], 5);
+        Assert.Equal(1.0, world["enemyHealthFactor"], 5);
     }
 
     [Fact]
