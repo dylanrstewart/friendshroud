@@ -44,4 +44,22 @@ public sealed class CatchUpMathTests
     {
         Assert.False(CatchUpMath.ShouldGrant(false, false, 50, 9, 10));
     }
+
+    [Theory]
+    [InlineData(10, 10, true)]
+    [InlineData(9, 10, false)]
+    [InlineData(8, 10, false)]
+    [InlineData(null, 0, true)]
+    [InlineData(null, 10, false)]
+    public void Highest_recorded_requires_a_known_level_once_someone_has_been_seen(int? player, int highest, bool isHighest) =>
+        Assert.Equal(isHighest, CatchUpMath.IsHighestRecorded(player, highest));
+
+    [Fact]
+    public void Exactly_one_level_behind_gets_neither_catch_up_nor_solo_highest()
+    {
+        Assert.False(CatchUpMath.IsBehind(9, 10));
+        Assert.False(CatchUpMath.ShouldGrant(false, false, 50, 9, 10));
+        Assert.False(CatchUpMath.IsHighestRecorded(9, 10));
+        Assert.False(PenaltyMath.IsSolo(1, new ConfigSnapshot(), soloPlayerIsHighest: false));
+    }
 }

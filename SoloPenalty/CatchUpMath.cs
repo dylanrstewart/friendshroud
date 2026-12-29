@@ -13,6 +13,17 @@ public static class CatchUpMath
         playerLevel > 0 && highestLevel > 0 && highestLevel - playerLevel > AllowedGap;
 
     /// <summary>
+    /// True when this player is the highest recorded level. A highest of 0 means nobody has been
+    /// recorded yet, so the only online player is treated as the highest. An unknown level is not
+    /// treated as the highest once a highest has been recorded.
+    /// </summary>
+    public static bool IsHighestRecorded(int? playerLevel, int highestLevel)
+    {
+        if (highestLevel <= 0) return true;
+        return playerLevel is > 0 && playerLevel.Value >= highestLevel;
+    }
+
+    /// <summary>
     /// Extra grant for one announced XP gain. Quest XP and withheld quest rewards are skipped.
     /// Combat, mining, exploration, lore, item sets, and unlabeled gains are doubled.
     /// </summary>

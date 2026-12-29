@@ -84,11 +84,11 @@ public sealed class PenaltyApplier
     /// Bring every managed setting to the value required by <paramref name="playerCount"/>.
     /// Multipliers always use the captured baseline, never an already-scaled live value.
     /// </summary>
-    public bool TrySync(int playerCount, ConfigSnapshot cfg)
+    public bool TrySync(int playerCount, ConfigSnapshot cfg, bool soloPlayerIsHighest = true)
     {
         if (!_settings.Available)
         {
-            Penalized = PenaltyMath.IsSolo(playerCount, cfg);
+            Penalized = PenaltyMath.IsSolo(playerCount, cfg, soloPlayerIsHighest);
             PendingRestore = false;
             if (playerCount <= 0) _applied.Clear();
             return true;
@@ -99,7 +99,7 @@ public sealed class PenaltyApplier
             return false;
         }
 
-        var targets = PenaltyMath.TargetMultipliers(playerCount, cfg)
+        var targets = PenaltyMath.TargetMultipliers(playerCount, cfg, soloPlayerIsHighest)
             .Where(t => !t.Name.Equals(PenaltyMath.ShroudTimeSetting, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var work = new List<(string Name, double Multiplier)>();
@@ -115,7 +115,7 @@ public sealed class PenaltyApplier
 
         if (_settings.Has(PenaltyMath.ShroudTimeSetting))
         {
-            if (!TryApplyShroud(playerCount, cfg, last: false, dryRun: true, out _))
+            if (!TryApplyShroud(playerCount, cfg, soloPlayerIsHighest, last: false, dryRun: true, out _))
             {
                 PendingRestore = true;
                 return false;
@@ -124,7 +124,7 @@ public sealed class PenaltyApplier
             // still has to drop our journal record, even when no write is needed.
             work.Add((PenaltyMath.ShroudTimeSetting, 0));
         }
-        else if (cfg.Enabled && cfg.ShroudTimerEnabled && playerCount == 1)
+        else if (PenaltyMath.IsSolo(playerCount, cfg, soloPlayerIsHighest) && cfg.ShroudTimerEnabled)
         {
             WarnMissing(PenaltyMath.ShroudTimeSetting);
         }
@@ -146,7 +146,7 @@ public sealed class PenaltyApplier
             var (name, multiplier) = writes[i];
             var last = i == writes.Count - 1;
             var ok = name.Equals(PenaltyMath.ShroudTimeSetting, StringComparison.OrdinalIgnoreCase)
-                ? TryApplyShroud(playerCount, cfg, last, dryRun: false, out _)
+                ? TryApplyShroud(playerCount, cfg, soloPlayerIsHighest, last, dryRun: false, out _)
                 : TryApplyOne(name, multiplier, last);
             if (!ok)
             {
@@ -155,7 +155,7 @@ public sealed class PenaltyApplier
             }
         }
 
-        Penalized = PenaltyMath.IsSolo(playerCount, cfg);
+        Penalized = PenaltyMath.IsSolo(playerCount, cfg, soloPlayerIsHighest);
         PendingRestore = false;
         if (_applied.Count == 0) CrashJournal.Delete(_dataDirectory);
         else WriteJournal(playerCount, cfg);
@@ -168,7 +168,7 @@ public sealed class PenaltyApplier
         PendingRestore = false;
     }
 
-    private bool TryApplyShroud(int playerCount, ConfigSnapshot cfg, bool last, bool dryRun, out bool needsWrite)
+    private bool TryApplyShroud(int playerCount, ConfigSnapshot cfg, bool soloPlayerIsHighest, bool last, bool dryRun, out bool needsWrite)
     {
         needsWrite = false;
         var name = PenaltyMath.ShroudTimeSetting;
@@ -197,7 +197,7 @@ public sealed class PenaltyApplier
         }
 
         var baseline = ours ? record.Before : current;
-        var next = PenaltyMath.ShroudTimeFactorTarget(playerCount, cfg, baseline);
+        var next = PenaltyMath.ShroudTimeFactorTarget(playerCount, cfg, baseline, soloPlayerIsHighest: soloPlayerIsHighest);
         needsWrite = !SettingValues.Same(current, next);
         if (dryRun) return true;
         if (!needsWrite)

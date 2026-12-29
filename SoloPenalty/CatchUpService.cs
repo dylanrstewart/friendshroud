@@ -27,6 +27,42 @@ public sealed class CatchUpService
 
     public bool LevelsAvailable => Progression.Available && Progression.Status is { Levels: true };
 
+    /// <summary>
+    /// Whether the only online player is the highest recorded level. Unknown until that player
+    /// has a live or persisted level, once a highest has been recorded.
+    /// </summary>
+    public bool SoloPlayerIsHighest()
+    {
+        if (!Players.Available || Players.Count != 1) return false;
+        var highest = _tracker.HighestLevel;
+        if (highest <= 0) return true;
+        return CatchUpMath.IsHighestRecorded(TrySoloPlayerLevel(), highest);
+    }
+
+    public int? TrySoloPlayerLevel()
+    {
+        if (!Players.Available || Players.Count != 1) return null;
+        Player? solo = null;
+        foreach (var player in Players.All)
+        {
+            solo = player;
+            break;
+        }
+        if (solo is null) return null;
+
+        if (LevelsAvailable)
+        {
+            var live = ReadLevel(solo);
+            if (live is not null)
+            {
+                _tracker.Observe(IdentityOf(solo), live.Value);
+                return live;
+            }
+        }
+
+        return _tracker.SeenLevel(IdentityOf(solo));
+    }
+
     public void OnJoined(Player player)
     {
         if (player is null) return;

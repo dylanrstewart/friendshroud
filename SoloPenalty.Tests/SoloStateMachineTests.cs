@@ -58,14 +58,46 @@ public sealed class SoloStateMachineTests
     }
 
     [Fact]
-    public void MinPlayers_three_treats_one_and_two_as_solo()
+    public void Two_players_are_not_solo_even_when_min_players_is_three()
     {
         var machine = new SoloStateMachine();
         var cfg = Cfg(minPlayers: 3);
         Assert.Equal(PenaltyTransition.EnterPenalty, machine.Evaluate(1, cfg));
-        Assert.Equal(PenaltyTransition.None, machine.Evaluate(2, cfg));
+        Assert.Equal(PenaltyTransition.LeavePenalty, machine.Evaluate(2, cfg));
+        Assert.False(machine.Penalized);
+    }
+
+    [Fact]
+    public void Solo_player_below_the_highest_recorded_level_is_not_penalized()
+    {
+        var machine = new SoloStateMachine();
+        Assert.Equal(PenaltyTransition.None, machine.Evaluate(1, Cfg(), soloPlayerIsHighest: false));
+        Assert.False(machine.Penalized);
+    }
+
+    [Fact]
+    public void Solo_player_who_is_the_highest_is_penalized()
+    {
+        var machine = new SoloStateMachine();
+        Assert.Equal(PenaltyTransition.EnterPenalty, machine.Evaluate(1, Cfg(), soloPlayerIsHighest: true));
         Assert.True(machine.Penalized);
-        Assert.Equal(PenaltyTransition.LeavePenalty, machine.Evaluate(3, cfg));
+    }
+
+    [Fact]
+    public void Catching_up_to_the_highest_turns_the_solo_penalty_on()
+    {
+        var machine = new SoloStateMachine();
+        machine.Evaluate(1, Cfg(), soloPlayerIsHighest: false);
+        Assert.Equal(PenaltyTransition.EnterPenalty, machine.Evaluate(1, Cfg(), soloPlayerIsHighest: true));
+        Assert.True(machine.Penalized);
+    }
+
+    [Fact]
+    public void Falling_below_the_highest_restores_normal_rates()
+    {
+        var machine = new SoloStateMachine();
+        machine.Evaluate(1, Cfg(), soloPlayerIsHighest: true);
+        Assert.Equal(PenaltyTransition.LeavePenalty, machine.Evaluate(1, Cfg(), soloPlayerIsHighest: false));
         Assert.False(machine.Penalized);
     }
 

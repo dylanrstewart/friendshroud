@@ -20,6 +20,7 @@ public sealed class ShroudTimerTests
         Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(2, cfg, 1.0), 8);
         Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(4, cfg, 1.0), 8);
         Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(0, cfg, 1.0), 8);
+        Assert.Equal(1.0, PenaltyMath.ShroudTimeFactorTarget(1, cfg, 1.0, soloPlayerIsHighest: false), 8);
     }
 
     [Fact]

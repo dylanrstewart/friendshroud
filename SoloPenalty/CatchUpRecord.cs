@@ -61,8 +61,12 @@ public sealed class CatchUpRecord
             if (bySteam is not null) return bySteam;
         }
         if (!string.IsNullOrEmpty(id.Name))
-            return Players.Find(p => string.Equals(p.Name, id.Name, StringComparison.OrdinalIgnoreCase)
+        {
+            var unnamed = Players.Find(p => string.Equals(p.Name, id.Name, StringComparison.OrdinalIgnoreCase)
                 && p.CharacterGuid == Guid.Empty && p.SteamId == 0);
+            if (unnamed is not null) return unnamed;
+            return Players.Find(p => string.Equals(p.Name, id.Name, StringComparison.OrdinalIgnoreCase));
+        }
         return null;
     }
 

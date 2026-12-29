@@ -89,7 +89,7 @@ public sealed class HarnessTests
         kiln.Step();
         Assert.Equal(2, kiln.Run(() => Players.Count));
         Assert.Equal(soloAfterAda, CountNotice(kiln, "Solo penalty active"));
-        Assert.Equal(0, CountNotice(kiln, "Normal rates restored"));
+        Assert.True(CountNotice(kiln, "Normal rates restored") >= 1, kiln.DumpLogs());
     }
 
     [Fact]
@@ -143,6 +143,60 @@ public sealed class HarnessTests
         Assert.Contains("Ada", saved);
         Assert.Contains("Bob", saved);
         Assert.True(kiln.HasLog("kiln.progression", "solo-penalty") || kiln.HasLog("catch-up XP is off", "solo-penalty"), kiln.DumpLogs());
+        Assert.True(HasNotice(kiln, "Solo penalty active"), kiln.DumpLogs());
+    }
+
+    [Fact]
+    public void Solo_player_below_recorded_highest_does_not_get_the_solo_penalty()
+    {
+        using var kiln = new KilnHarness();
+        var data = Path.Combine(kiln.DataDirectory, "solo-penalty");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(CatchUpRecord.PathFor(data), """
+            {
+              "highestLevel": 20,
+              "players": [
+                { "characterId": "", "steamId": 0, "name": "Ada", "level": 10 },
+                { "characterId": "", "steamId": 0, "name": "Bob", "level": 20 }
+              ]
+            }
+            """);
+
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.Equal(1, kiln.Run(() => Players.Count));
+        Assert.Equal(0, CountNotice(kiln, "Solo penalty active"));
+        Assert.False(HasNotice(kiln, "Solo penalty active"), kiln.DumpLogs());
+    }
+
+    [Fact]
+    public void Solo_player_exactly_one_level_behind_gets_neither_penalty_nor_catch_up_notice()
+    {
+        using var kiln = new KilnHarness();
+        var data = Path.Combine(kiln.DataDirectory, "solo-penalty");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(CatchUpRecord.PathFor(data), """
+            {
+              "highestLevel": 20,
+              "players": [
+                { "characterId": "", "steamId": 0, "name": "Ada", "level": 19 },
+                { "characterId": "", "steamId": 0, "name": "Bob", "level": 20 }
+              ]
+            }
+            """);
+
+        var mod = kiln.Load<SoloPenalty.SoloPenaltyMod>();
+        kiln.Step();
+        Assert.True(mod.IsLoaded, mod.Error ?? kiln.DumpLogs());
+
+        var ada = kiln.Players.Join("Ada");
+        kiln.Step();
+        Assert.Equal(0, CountNotice(kiln, "Solo penalty active"));
+        Assert.DoesNotContain(ada.Chat, line => line.Text.Contains("catch-up XP", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool HasNotice(KilnHarness kiln, string text) =>
